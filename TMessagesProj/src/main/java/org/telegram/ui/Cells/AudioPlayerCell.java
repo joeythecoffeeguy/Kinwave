@@ -283,7 +283,7 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
         if (miniButtonState == 0) {
             miniButtonState = 1;
             radialProgress.setProgress(0, false);
-            FileLoader.getInstance(currentAccount).loadFile(currentMessageObject.getDocument(), currentMessageObject, FileLoader.PRIORITY_HIGH, 0);
+            if (currentMessageObject.kwStreamUrl == null) FileLoader.getInstance(currentAccount).loadFile(currentMessageObject.getDocument(), currentMessageObject, FileLoader.PRIORITY_HIGH, 0);
             radialProgress.setMiniIcon(getMiniIconForCurrentState(), false, true);
             invalidate();
         } else if (miniButtonState == 1) {
@@ -299,7 +299,7 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
 
     public void didPressedButton() {
         if (buttonState == 0) {
-            if (miniButtonState == 0) {
+            if (miniButtonState == 0 && currentMessageObject.kwStreamUrl == null) {
                 FileLoader.getInstance(currentAccount).loadFile(currentMessageObject.getDocument(), currentMessageObject, FileLoader.PRIORITY_NORMAL, 0);
             }
             if (MediaController.getInstance().findMessageInPlaylistAndPlay(currentMessageObject)) {
@@ -320,6 +320,10 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
                 invalidate();
             }
         } else if (buttonState == 2) {
+            if (currentMessageObject.kwStreamUrl != null) {
+                MediaController.getInstance().findMessageInPlaylistAndPlay(currentMessageObject);
+                return;
+            }
             radialProgress.setProgress(0, false);
             FileLoader.getInstance(currentAccount).loadFile(currentMessageObject.getDocument(), currentMessageObject, FileLoader.PRIORITY_NORMAL, 0);
             buttonState = 4;

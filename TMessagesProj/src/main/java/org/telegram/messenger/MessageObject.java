@@ -11779,7 +11779,11 @@ public class MessageObject {
         return audioPlayerDuration;
     }
 
+    /** Kinwave: a talk or podcast episode played straight from a web address, not from Telegram. */
+    public String kwStreamUrl, kwArtUrl, kwTalkId;
+
     public String getArtworkUrl(boolean small) {
+        if (kwStreamUrl != null) return kwArtUrl;
         return getArtworkUrl(getDocumentFast(), small);
     }
 

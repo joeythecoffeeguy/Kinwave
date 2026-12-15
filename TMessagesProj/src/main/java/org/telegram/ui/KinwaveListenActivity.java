@@ -4,11 +4,16 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -18,14 +23,24 @@ import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.KinwaveTalks;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Adapters.FiltersView;
+import org.telegram.ui.Cells.KinwaveTalkCell;
+import org.telegram.ui.Components.AvatarDrawable;
+import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.KinwaveMiniPlayer;
 import org.telegram.ui.Components.LayoutHelper;
 
-/** Kinwave: the Listen tab. Voice messages and recordings from every chat, in Telegram's own list. */
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
+/** Kinwave: the Listen tab. Recovery talks the Anchorwave way, plus the voice messages and recordings from my chats. */
 public class KinwaveListenActivity extends BaseFragment implements MainTabsActivity.TabFragmentDelegate, FilteredSearchView.UiCallback {
 
     private static final int PAGE_VOICE = 0, PAGE_RECORDINGS = 1, PAGE_SAVED = 2;
@@ -34,6 +49,15 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
     private LinearLayout header;
     private FilteredSearchView listView;
     private final TextView[] chips = new TextView[3];
+    private final TextView[] topChips = new TextView[2];
+    private LinearLayout chatsRow;
+    private ScrollView talksScroll;
+    private LinearLayout talksBox;
+    private KinwaveMiniPlayer miniPlayer;
+    private final ArrayList<KinwaveTalkCell> talkCells = new ArrayList<>();
+    private static final int TOP_TALKS = 0, TOP_CHATS = 1;
+    private int top = TOP_TALKS;
+    private boolean talksAsked;
     private int page = PAGE_VOICE;
     private int insetTop, insetBottom;
     private boolean loaded;
@@ -48,6 +72,14 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
         listView.setUiCallback(this);
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
+        talksScroll = new ScrollView(context);
+        talksScroll.setClipToPadding(false);
+        talksScroll.setVerticalScrollBarEnabled(false);
+        talksBox = new LinearLayout(context);
+        talksBox.setOrientation(LinearLayout.VERTICAL);
+        talksScroll.addView(talksBox, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        contentView.addView(talksScroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
         header = new LinearLayout(context);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
@@ -60,7 +92,23 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
         title.setGravity(Gravity.CENTER_VERTICAL);
         header.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 52, 20, 0, 20, 0));
 
-        LinearLayout row = new LinearLayout(context);
+        LinearLayout topRow = new LinearLayout(context);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        final String[] topNames = {"Talks", "My chats"};
+        for (int i = 0; i < topChips.length; i++) {
+            final int index = i;
+            TextView chip = topChips[i] = new TextView(context);
+            chip.setText(topNames[i]);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            chip.setTypeface(AndroidUtilities.bold());
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(18), 0, dp(18), 0);
+            chip.setOnClickListener(v -> selectTop(index));
+            topRow.addView(chip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 34, 0, 0, 8, 0));
+        }
+        header.addView(topRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 34, 16, 2, 16, 10));
+
+        LinearLayout row = chatsRow = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         final int[] names = {R.string.KinwaveListenVoice, R.string.KinwaveListenRecordings, R.string.KinwaveListenSaved};
         for (int i = 0; i < chips.length; i++) {
@@ -72,10 +120,17 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(dp(16), 0, dp(16), 0);
             chip.setOnClickListener(v -> selectPage(index));
-            row.addView(chip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 34, 0, 0, 8, 0));
+            row.addView(chip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 30, 0, 0, 8, 0));
         }
-        header.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 34, 16, 2, 16, 10));
+        header.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 30, 16, 0, 16, 10));
         contentView.addView(header, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
+
+        miniPlayer = new KinwaveMiniPlayer(context, this);
+        miniPlayer.setOnChange(() -> {
+            for (KinwaveTalkCell cell : talkCells) cell.updatePlaying();
+            applyInsets();
+        });
+        contentView.addView(miniPlayer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 54, Gravity.BOTTOM, 10, 0, 10, 0));
 
         insetTop = AndroidUtilities.statusBarHeight;
         ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, insets) -> {
@@ -95,7 +150,248 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
     private void applyInsets() {
         if (header == null || listView == null) return;
         header.setPadding(0, insetTop, 0, 0);
-        listView.setPagesPaddings(insetTop + dp(52 + 2 + 34 + 10), insetBottom + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS));
+        final int tabs = insetBottom + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+        final int mini = miniPlayer != null && miniPlayer.getVisibility() == View.VISIBLE ? dp(62) : 0;
+        listView.setPagesPaddings(insetTop + dp(52 + 2 + 34 + 10 + 30 + 10), tabs + mini);
+        talksScroll.setPadding(0, insetTop + dp(52 + 2 + 34 + 10), 0, tabs + mini + dp(12));
+        if (miniPlayer != null) {
+            final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) miniPlayer.getLayoutParams();
+            if (lp.bottomMargin != tabs + dp(6)) {
+                lp.bottomMargin = tabs + dp(6);
+                miniPlayer.setLayoutParams(lp);
+            }
+        }
+    }
+
+    private void selectTop(int index) {
+        top = index;
+        updateChips();
+        if (top == TOP_CHATS) {
+            if (!loaded) load();
+        } else {
+            showTalks();
+        }
+    }
+
+    // ---- the Talks page ----
+
+    private void showTalks() {
+        if (talksBox == null) return;
+        if (!KinwaveTalks.isLoaded()) {
+            talksBox.removeAllViews();
+            talkCells.clear();
+            talksBox.addView(note(talksAsked ? "Could not load the talks. Check the internet and tap here to try again." : "Loading talks…"), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 40, 24, 0));
+            if (talksAsked) talksBox.getChildAt(0).setOnClickListener(v -> { talksAsked = false; showTalks(); });
+            if (!talksAsked) {
+                talksAsked = true;
+                KinwaveTalks.load(() -> {
+                    if (KinwaveTalks.isLoaded()) talksAsked = false;
+                    showTalks();
+                });
+            }
+            return;
+        }
+        buildTalks();
+    }
+
+    private TextView note(String text) {
+        TextView t = new TextView(getContext());
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        t.setGravity(Gravity.CENTER);
+        t.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        return t;
+    }
+
+    private void open(String title, ArrayList<KinwaveTalks.Talk> list) {
+        presentFragment(new KinwaveTalkListActivity(title, list));
+    }
+
+    private void sectionTitle(String text, Runnable seeAll) {
+        final Context context = getContext();
+        FrameLayout line = new FrameLayout(context);
+        TextView t = new TextView(context);
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        t.setTypeface(AndroidUtilities.bold());
+        t.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        line.addView(t, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 18, 0, 90, 0));
+        if (seeAll != null) {
+            TextView all = new TextView(context);
+            all.setText("See all");
+            all.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            all.setTypeface(AndroidUtilities.bold());
+            all.setGravity(Gravity.CENTER);
+            all.setPadding(dp(12), 0, dp(12), 0);
+            all.setTextColor(getThemedColor(Theme.key_featuredStickers_addButton));
+            all.setOnClickListener(v -> seeAll.run());
+            line.addView(all, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 36, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 8, 0));
+        }
+        talksBox.addView(line, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, 18, 0, 4));
+    }
+
+    private void talkRows(List<KinwaveTalks.Talk> list, int max, boolean showLeft) {
+        final ArrayList<KinwaveTalks.Talk> queue = new ArrayList<>(list);
+        for (int i = 0; i < queue.size() && i < max; i++) {
+            final KinwaveTalks.Talk talk = queue.get(i);
+            KinwaveTalkCell cell = new KinwaveTalkCell(getContext());
+            cell.set(talk, showLeft);
+            cell.setOnClickListener(v -> KinwaveTalks.play(currentAccount, queue, talk));
+            talkCells.add(cell);
+            talksBox.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 64));
+        }
+    }
+
+    private TextView pill(String text, Runnable onClick) {
+        final int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+        TextView t = new TextView(getContext());
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        t.setTypeface(AndroidUtilities.bold());
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(16), 0, dp(16), 0);
+        t.setTextColor(accent);
+        t.setBackground(Theme.createRoundRectDrawable(dp(12), Theme.multAlpha(accent, 0.13f)));
+        t.setOnClickListener(v -> onClick.run());
+        return t;
+    }
+
+    private void buildTalks() {
+        final Context context = getContext();
+        if (context == null) return;
+        final int scrollY = talksScroll.getScrollY();
+        talksBox.removeAllViews();
+        talkCells.clear();
+        final ArrayList<KinwaveTalks.Talk> all = KinwaveTalks.all();
+
+        // Shortcuts
+        HorizontalScrollView shortcutsScroll = new HorizontalScrollView(context);
+        shortcutsScroll.setHorizontalScrollBarEnabled(false);
+        shortcutsScroll.setClipToPadding(false);
+        shortcutsScroll.setPadding(dp(16), 0, dp(8), 0);
+        LinearLayout shortcuts = new LinearLayout(context);
+        shortcuts.setOrientation(LinearLayout.HORIZONTAL);
+        shortcuts.addView(pill("Play something for me", () -> {
+            if (all.isEmpty()) return;
+            ArrayList<KinwaveTalks.Talk> mix = new ArrayList<>(all);
+            Collections.shuffle(mix);
+            KinwaveTalks.play(currentAccount, mix, mix.get(0));
+        }), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40, 0, 0, 8, 0));
+        shortcuts.addView(pill("All talks (" + all.size() + ")", () -> open("All talks", new ArrayList<>(all))), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40, 0, 0, 8, 0));
+        shortcuts.addView(pill("Favourites", () -> open("Favourite talks", KinwaveTalks.favourites())), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40, 0, 0, 8, 0));
+        shortcuts.addView(pill("Replay", () -> open("Recently played", KinwaveTalks.recent())), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40, 0, 0, 8, 0));
+        shortcutsScroll.addView(shortcuts);
+        talksBox.addView(shortcutsScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, 6, 0, 0));
+
+        // Continue listening
+        final ArrayList<KinwaveTalks.Talk> going = KinwaveTalks.continueListening();
+        if (!going.isEmpty()) {
+            sectionTitle("Continue listening", going.size() > 3 ? () -> open("Continue listening", going) : null);
+            talkRows(going, 3, true);
+        }
+
+        // Topics
+        sectionTitle("Topics", null);
+        LinearLayout line = null;
+        int inLine = 0;
+        for (final KinwaveTalks.Topic topic : KinwaveTalks.TOPICS) {
+            final ArrayList<KinwaveTalks.Talk> list = KinwaveTalks.inTopic(topic);
+            if (list.isEmpty()) continue;
+            if (line == null || inLine == 2) {
+                line = new LinearLayout(context);
+                line.setOrientation(LinearLayout.HORIZONTAL);
+                talksBox.addView(line, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 76, 12, 0, 12, 8));
+                inLine = 0;
+            }
+            FrameLayout tile = new FrameLayout(context);
+            GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{topic.c1, topic.c2});
+            bg.setCornerRadius(dp(14));
+            tile.setBackground(bg);
+            TextView name = new TextView(context);
+            name.setText(topic.title);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            name.setTypeface(AndroidUtilities.bold());
+            name.setTextColor(0xFFFFFFFF);
+            name.setMaxLines(2);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            tile.addView(name, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 12, 10, 12, 0));
+            TextView count = new TextView(context);
+            count.setText(list.size() + " talks");
+            count.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            count.setTextColor(0xDDFFFFFF);
+            tile.addView(count, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT, 12, 0, 12, 9));
+            tile.setOnClickListener(v -> open(topic.title, list));
+            line.addView(tile, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f, 4, 0, 4, 0));
+            inLine++;
+        }
+        if (line != null && inLine == 1) {
+            line.addView(new View(context), LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f, 4, 0, 4, 0));
+        }
+
+        // New here
+        final ArrayList<KinwaveTalks.Talk> start = KinwaveTalks.inTopic(KinwaveTalks.TOPICS[0]);
+        if (!start.isEmpty()) {
+            sectionTitle("New here? Start with these", start.size() > 4 ? () -> open(KinwaveTalks.TOPICS[0].title, start) : null);
+            talkRows(start, 4, false);
+        }
+
+        // Speakers
+        final List<Map.Entry<String, Integer>> speakers = KinwaveTalks.speakers();
+        if (!speakers.isEmpty()) {
+            sectionTitle("Speakers", null);
+            HorizontalScrollView scroll = new HorizontalScrollView(context);
+            scroll.setHorizontalScrollBarEnabled(false);
+            scroll.setClipToPadding(false);
+            scroll.setPadding(dp(10), 0, dp(10), 0);
+            LinearLayout people = new LinearLayout(context);
+            people.setOrientation(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < speakers.size() && i < 30; i++) {
+                final String speaker = speakers.get(i).getKey();
+                final int n = speakers.get(i).getValue();
+                LinearLayout person = new LinearLayout(context);
+                person.setOrientation(LinearLayout.VERTICAL);
+                person.setGravity(Gravity.CENTER_HORIZONTAL);
+                BackupImageView avatar = new BackupImageView(context);
+                avatar.setRoundRadius(dp(32));
+                AvatarDrawable drawable = new AvatarDrawable();
+                final String[] parts = speaker.trim().split("\\s+", 2);
+                drawable.setInfo(Math.abs((long) speaker.hashCode()), parts[0], parts.length > 1 ? parts[1] : "");
+                avatar.setImageDrawable(drawable);
+                person.addView(avatar, LayoutHelper.createLinear(64, 64));
+                TextView name = new TextView(context);
+                name.setText(speaker);
+                name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                name.setTypeface(AndroidUtilities.bold());
+                name.setSingleLine(true);
+                name.setEllipsize(TextUtils.TruncateAt.END);
+                name.setGravity(Gravity.CENTER);
+                name.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+                person.addView(name, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
+                TextView count = new TextView(context);
+                count.setText(n == 1 ? "1 talk" : n + " talks");
+                count.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+                count.setGravity(Gravity.CENTER);
+                count.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+                person.addView(count, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                person.setOnClickListener(v -> open(speaker, KinwaveTalks.bySpeaker(speaker)));
+                people.addView(person, LayoutHelper.createLinear(84, LayoutHelper.WRAP_CONTENT, 4, 0, 4, 0));
+            }
+            scroll.addView(people);
+            talksBox.addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
+        }
+
+        // By length
+        final ArrayList<KinwaveTalks.Talk> shortTalks = KinwaveTalks.withLength(600, 2100);
+        if (!shortTalks.isEmpty()) {
+            sectionTitle("Short talks", () -> open("Short talks", shortTalks));
+            talkRows(shortTalks, 4, false);
+        }
+        final ArrayList<KinwaveTalks.Talk> longTalks = KinwaveTalks.withLength(3000, Integer.MAX_VALUE);
+        if (!longTalks.isEmpty()) {
+            sectionTitle("Long talks", () -> open("Long talks", longTalks));
+            talkRows(longTalks, 4, false);
+        }
+        talksScroll.post(() -> talksScroll.scrollTo(0, scrollY));
     }
 
     private void updateChips() {
@@ -103,8 +399,16 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
         for (int i = 0; i < chips.length; i++) {
             final boolean on = i == page;
             chips[i].setTextColor(on ? accent : getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
-            chips[i].setBackground(Theme.createRoundRectDrawable(dp(17), on ? Theme.multAlpha(accent, 0.13f) : getThemedColor(Theme.key_windowBackgroundGray)));
+            chips[i].setBackground(Theme.createRoundRectDrawable(dp(15), on ? Theme.multAlpha(accent, 0.13f) : getThemedColor(Theme.key_windowBackgroundGray)));
         }
+        for (int i = 0; i < topChips.length; i++) {
+            final boolean on = i == top;
+            topChips[i].setTextColor(on ? 0xFFFFFFFF : getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+            topChips[i].setBackground(Theme.createRoundRectDrawable(dp(17), on ? accent : getThemedColor(Theme.key_windowBackgroundGray)));
+        }
+        chatsRow.setVisibility(top == TOP_CHATS ? View.VISIBLE : View.GONE);
+        listView.setVisibility(top == TOP_CHATS ? View.VISIBLE : View.GONE);
+        talksScroll.setVisibility(top == TOP_TALKS ? View.VISIBLE : View.GONE);
     }
 
     private void selectPage(int index) {
@@ -126,12 +430,16 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
     @Override
     public void onResume() {
         super.onResume();
-        if (!loaded) load();
+        if (top == TOP_CHATS) {
+            if (!loaded) load();
+        } else {
+            showTalks();
+        }
     }
 
     @Override
     public void onParentTabAppear() {
-        load();
+        if (top == TOP_CHATS) load(); else showTalks();
     }
 
     // ---- taps on a row ----
