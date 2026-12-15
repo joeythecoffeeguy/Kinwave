@@ -1,0 +1,166 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Join</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#222);--hint:var(--tg-theme-hint-color,#8a9096);--accent:var(--tg-theme-button-color,#2488D8);--on:var(--tg-theme-button-text-color,#fff);--line:color-mix(in srgb,var(--hint) 35%,transparent);--soft:var(--tg-theme-secondary-bg-color,#f1f3f4)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Roboto,sans-serif;padding:18px 18px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:21px;margin:4px 0 2px;text-align:center}
+.sub{color:var(--hint);font-size:13.5px;text-align:center;margin-bottom:10px}
+label{display:block;font-size:12.5px;font-weight:700;color:var(--hint);margin:14px 0 5px}
+input[type=text],input[type=date]{width:100%;font:inherit;font-size:16px;color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;outline:none;min-height:48px}
+input:focus{border-color:var(--accent)}
+.two{display:flex;gap:10px}.two>div:first-child{flex:1}.two>div:last-child{width:96px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{border:1.5px solid var(--line);border-radius:18px;padding:8px 14px;font-size:14.5px;cursor:pointer;user-select:none}
+.chip.on{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
+.promise{display:flex;gap:10px;align-items:center;margin-top:18px;font-size:14.5px;cursor:pointer}
+.box{flex:none;width:24px;height:24px;border-radius:7px;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;color:transparent;font-size:15px}
+.promise.on .box{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.warm{margin-top:14px;background:color-mix(in srgb,#d9772b 14%,transparent);color:#c2591f;border-radius:10px;padding:9px 12px;font-size:13.5px;font-weight:600}
+.link{display:inline-block;margin-top:8px;color:var(--accent);font-weight:700;font-size:16px;text-decoration:none}
+.ok{margin-top:14px;background:color-mix(in srgb,#2e9d57 14%,transparent);color:#2e9d57;border-radius:10px;padding:9px 12px;font-size:13.5px;font-weight:600}
+button{width:100%;margin-top:16px;font:inherit;font-size:16px;font-weight:700;border:0;border-radius:14px;padding:14px;background:var(--accent);color:var(--on)}
+button:disabled{opacity:.5}
+.note{color:var(--hint);font-size:12.5px;text-align:center;margin-top:10px}
+.err{color:#d14343;font-size:13.5px;text-align:center;margin-top:10px;min-height:18px}
+.center{text-align:center;padding:60px 10px}.big{font-size:52px}.center p{color:var(--hint);line-height:1.5}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div id="wait" class="center"><p>One moment…</p></div>
+
+<div id="stop" class="center hide"><div class="big" id="stopIcon">🚪</div><h1 id="stopTitle"></h1><p id="stopText"></p><a class="link hide" id="stopLink" href="/get">Get Kinwave</a></div>
+
+<form id="form" class="hide" autocomplete="off">
+  <h1 id="title">Join</h1>
+  <div class="sub">About a minute · only the group’s admins see this</div>
+  <div class="two">
+    <div><label for="first">First name</label><input id="first" type="text" maxlength="24" autocapitalize="words"></div>
+    <div><label for="initial">Last initial</label><input id="initial" type="text" maxlength="1" autocapitalize="characters"></div>
+  </div>
+  <label for="sober">Sobriety date</label><input id="sober" type="date">
+  <label>Fellowship</label>
+  <div class="chips" id="chips"></div>
+  <div id="otherWrap" class="hide"><label for="other">Which one?</label><input id="other" type="text" maxlength="24"></div>
+  <label for="invited">Who invited you?</label><input id="invited" type="text" maxlength="40" placeholder="A member’s first name">
+  <div class="promise" id="promise"><span class="box">✓</span><span>I’ll keep what is shared here private</span></div>
+  <div class="ok hide" id="kw">✓ Kinwave app confirmed</div>
+  <div class="warm hide" id="nokw">🧡 This group works best in the Kinwave app. You can still fill this in.</div>
+  <button type="submit" id="send">Send to the admins</button>
+  <div class="err" id="err"></div>
+  <div class="note">Your answers go to this group’s admins and are not stored anywhere else.</div>
+</form>
+
+<script>
+(function () {
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var qs = new URLSearchParams(location.search);
+  var g = qs.get("g") || "", kw = qs.get("kw") || "", mode = qs.get("m") || "";
+  var $ = function (id) { return document.getElementById(id); };
+  var fellowship = "", promised = false, busy = false;
+  if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
+
+  function stop(icon, title, text) {
+    $("wait").classList.add("hide"); $("form").classList.add("hide");
+    $("stopIcon").textContent = icon; $("stopTitle").textContent = title; $("stopText").textContent = text;
+    $("stop").classList.remove("hide");
+  }
+  function post(path, body) {
+    return fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+  }
+  var reasons = {
+    telegram: ["🚪", "Open this from Telegram", "This form only works when it is opened from the bot’s message."],
+    norequest: ["🚪", "No open request", "Tap the group’s invite link first, then come back to this form."],
+    sent: ["✓", "Already sent", "The admins have your answers. You’ll hear from the bot when they decide."],
+    approved: ["🎉", "You’re already in", "The admins approved your request."],
+    declined: ["🚪", "Request closed", "The admins did not approve this request."],
+    setup: ["🚪", "Not ready yet", "This bot has not finished its set-up."]
+  };
+
+  ["AA", "NA", "SA", "Al-Anon", "Other"].forEach(function (name) {
+    var c = document.createElement("span");
+    c.className = "chip"; c.textContent = name;
+    c.onclick = function () {
+      fellowship = name;
+      [].forEach.call($("chips").children, function (x) { x.classList.toggle("on", x === c); });
+      $("otherWrap").classList.toggle("hide", name !== "Other");
+    };
+    $("chips").appendChild(c);
+  });
+  $("promise").onclick = function () { promised = !promised; $("promise").classList.toggle("on", promised); };
+  $("sober").max = new Date().toISOString().slice(0, 10);
+
+  if (!tg || !tg.initData) { stop.apply(null, reasons.telegram); return; }
+
+  $("stopLink").onclick = function (e) { e.preventDefault(); try { tg.openLink(location.origin + "/get"); } catch (x) { location.href = "/get"; } };
+
+  if (mode === "s") {
+    post("/api/switched", { initData: tg.initData, g: g, kw: kw }).then(function (r) {
+      if (r.ok && r.kinwave) {
+        try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {}
+        stop("🧡", "You’re on Kinwave", "Thank you. The admins have been told, and I won’t remind you again.");
+      } else if (r.ok) {
+        stop("🚪", "Not on Kinwave yet", "This was opened from regular Telegram. Install Kinwave, sign in with the same number, then tap “I’ve switched” again from there.");
+        $("stopLink").classList.remove("hide");
+      } else {
+        stop.apply(null, reasons[r.why] || ["🚪", "Something went wrong", "Please try again in a moment."]);
+      }
+    }).catch(function () { stop("🚪", "No connection", "Check your internet and try again."); });
+    return;
+  }
+
+  post("/api/check", { initData: tg.initData, g: g, kw: kw }).then(function (r) {
+    if (r.ok) {
+      $("title").textContent = "Join " + r.title;
+      if (r.first) $("first").value = r.first;
+      $(r.kinwave ? "kw" : "nokw").classList.remove("hide");
+      $("wait").classList.add("hide"); $("form").classList.remove("hide");
+    } else if (r.why === "kinwave") {
+      stop("🚪", "This group needs Kinwave", (r.title ? r.title + " is" : "This group is") + " for people using the Kinwave app. Open the invite link from Kinwave and you’ll see the form.");
+    } else {
+      stop.apply(null, reasons[r.why] || ["🚪", "Something went wrong", "Please try again in a moment."]);
+    }
+  }).catch(function () { stop("🚪", "No connection", "Check your internet and open the form again."); });
+
+  $("form").onsubmit = function (e) {
+    e.preventDefault();
+    if (busy) return;
+    var f = fellowship === "Other" ? $("other").value.trim() : fellowship;
+    var a = { first: $("first").value.trim(), initial: $("initial").value.trim(), sober: $("sober").value, fellowship: f, invited: $("invited").value.trim(), promise: promised };
+    var miss = !a.first ? "Add your first name." : !a.initial ? "Add your last initial." : !a.sober ? "Choose your sobriety date." : !f ? "Choose your fellowship." : !promised ? "Tick the promise to keep things private." : "";
+    $("err").textContent = miss;
+    if (miss) return;
+    busy = true; $("send").disabled = true; $("send").textContent = "Sending…";
+    // Ask once for permission to message, so the bot can tell this person what the admins decided.
+    var allowed = new Promise(function (done) {
+      var u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+      try {
+        if ((u && u.allows_write_to_pm) || !tg.requestWriteAccess || !tg.isVersionAtLeast("6.9")) return done();
+        setTimeout(done, 20000);
+        tg.requestWriteAccess(function () { done(); });
+      } catch (x) { done(); }
+    });
+    allowed.then(function () { return post("/api/submit", { initData: tg.initData, g: g, kw: kw, answers: a }); }).then(function (r) {
+      if (r.ok) {
+        try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {}
+        stop("✓", "Sent to the admins", "You can close this. The bot will message you when they decide.");
+        setTimeout(function () { try { tg.close(); } catch (e) {} }, 1800);
+      } else {
+        busy = false; $("send").disabled = false; $("send").textContent = "Send to the admins";
+        $("err").textContent = r.why === "missing" ? "Please check your answers. The sobriety date can’t be in the future." : r.why === "admins" ? "The admins’ chat could not be reached. Please tell the person who invited you." : "That didn’t go through. Please try again.";
+      }
+    }).catch(function () {
+      busy = false; $("send").disabled = false; $("send").textContent = "Send to the admins";
+      $("err").textContent = "No connection. Please try again.";
+    });
+  };
+})();
+</script>
+</body>
+</html>
