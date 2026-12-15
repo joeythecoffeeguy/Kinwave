@@ -38,6 +38,8 @@ public class KinwaveTalks {
         public String id, speaker = "", title = "", location = "", image, fellowships = "";
         /** Set for a podcast episode: the direct address of the audio. */
         public String url;
+        /** For an episode: when it came out, in milliseconds. */
+        public long date;
         public int year, number, length;
 
         public long docId() {
@@ -314,7 +316,10 @@ public class KinwaveTalks {
     public static void setFavourite(String id, boolean on) {
         final ArrayList<String> list = idList("fav");
         list.remove(id);
-        if (on) list.add(0, id);
+        if (on) {
+            list.add(0, id);
+            persist(id);
+        }
         prefs().edit().putString("fav", TextUtils.join(",", list)).apply();
     }
 
@@ -322,11 +327,57 @@ public class KinwaveTalks {
         return resolve(idList("fav"));
     }
 
+    private static final HashMap<String, Talk> known = new HashMap<>();
+
+    /** Podcast episodes are not in the talks list, so the ones I play or keep are remembered here. */
+    public static void remember(Talk t) {
+        if (t != null && t.url != null) known.put(t.id, t);
+    }
+
+    private static void persist(String id) {
+        final Talk t = known.get(id);
+        if (t == null || t.url == null) return;
+        try {
+            final JSONObject o = new JSONObject();
+            o.put("id", t.id).put("title", t.title).put("speaker", t.speaker).put("url", t.url).put("length", t.length).put("date", t.date);
+            if (t.image != null) o.put("image", t.image);
+            prefs().edit().putString("ep_" + id, o.toString()).apply();
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    private static Talk lookup(String id) {
+        Talk t = byId.get(id);
+        if (t == null) t = known.get(id);
+        if (t == null) {
+            final String json = prefs().getString("ep_" + id, null);
+            if (json != null) {
+                try {
+                    final JSONObject o = new JSONObject(json);
+                    t = new Talk();
+                    t.id = id;
+                    t.title = o.optString("title", "");
+                    t.speaker = o.optString("speaker", "");
+                    t.url = o.optString("url", null);
+                    t.length = o.optInt("length", 0);
+                    t.date = o.optLong("date", 0);
+                    t.image = o.has("image") ? o.optString("image", null) : null;
+                    if (t.url == null) return null;
+                    known.put(id, t);
+                } catch (Throwable e) {
+                    return null;
+                }
+            }
+        }
+        return t;
+    }
+
     private static ArrayList<Talk> resolve(List<String> ids) {
         final ArrayList<Talk> out = new ArrayList<>();
         final HashSet<String> seen = new HashSet<>();
         for (String id : ids) {
-            final Talk t = byId.get(id);
+            final Talk t = lookup(id);
             if (t != null && seen.add(id)) out.add(t);
         }
         return out;
@@ -359,6 +410,7 @@ public class KinwaveTalks {
         list.remove(messageObject.kwTalkId);
         list.add(0, messageObject.kwTalkId);
         while (list.size() > 40) list.remove(list.size() - 1);
+        persist(messageObject.kwTalkId);
         prefs().edit().putString("recent", TextUtils.join(",", list)).apply();
     }
 
@@ -372,6 +424,10 @@ public class KinwaveTalks {
 
     public static String subtitle(Talk t) {
         final StringBuilder sb = new StringBuilder(t.speaker);
+        if (t.url != null && t.date > 0) {
+            sb.setLength(0);
+            sb.append(new java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault()).format(new java.util.Date(t.date)));
+        }
         if (t.year > 0) sb.append(sb.length() > 0 ? " · " : "").append(t.year);
         if (t.length > 0) sb.append(sb.length() > 0 ? " · " : "").append(Math.max(1, Math.round(t.length / 60f))).append(" min");
         return sb.toString();
@@ -439,7 +495,10 @@ public class KinwaveTalks {
         // Telegram plays a list from its end towards its start, so the first talk gets the lowest number.
         final ArrayList<MessageObject> messages = new ArrayList<>(queue.size());
         final int n = queue.size();
-        for (int i = 0; i < n; i++) messages.add(message(account, queue.get(i), -(n - i)));
+        for (int i = 0; i < n; i++) {
+            remember(queue.get(i));
+            messages.add(message(account, queue.get(i), -(n - i)));
+        }
         mc.setPlaylist(messages, messages.get(0), 0, false, null);
     }
 

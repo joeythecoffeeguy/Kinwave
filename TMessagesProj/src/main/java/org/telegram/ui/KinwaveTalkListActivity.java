@@ -42,6 +42,16 @@ public class KinwaveTalkListActivity extends BaseFragment {
     private TextView countView, emptyView;
     private KinwaveMiniPlayer miniPlayer;
 
+    private String one = "talk", many = "talks";
+
+    public KinwaveTalkListActivity(String title, ArrayList<KinwaveTalks.Talk> talks, boolean episodes) {
+        this(title, talks);
+        if (episodes) {
+            one = "episode";
+            many = "episodes";
+        }
+    }
+
     public KinwaveTalkListActivity(String title, ArrayList<KinwaveTalks.Talk> talks) {
         this.title = title;
         this.source = talks;
@@ -68,7 +78,7 @@ public class KinwaveTalkListActivity extends BaseFragment {
         top.setOrientation(LinearLayout.VERTICAL);
 
         final EditText search = new EditText(context);
-        search.setHint("Search title, speaker, year");
+        search.setHint("Search");
         search.setSingleLine(true);
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
@@ -141,7 +151,7 @@ public class KinwaveTalkListActivity extends BaseFragment {
 
     private void refresh() {
         if (adapter != null) adapter.notifyDataSetChanged();
-        if (countView != null) countView.setText(shown.size() == 1 ? "1 talk" : shown.size() + " talks");
+        if (countView != null) countView.setText(shown.size() == 1 ? "1 " + one : shown.size() + " " + many);
         if (emptyView != null) emptyView.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
     }
 

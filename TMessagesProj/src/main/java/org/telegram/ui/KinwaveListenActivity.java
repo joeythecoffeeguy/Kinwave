@@ -11,6 +11,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ScrollView;
@@ -23,15 +24,18 @@ import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.KinwavePodcasts;
 import org.telegram.messenger.KinwaveTalks;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Adapters.FiltersView;
 import org.telegram.ui.Cells.KinwaveTalkCell;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.KinwaveMiniPlayer;
 import org.telegram.ui.Components.LayoutHelper;
 
@@ -49,13 +53,17 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
     private LinearLayout header;
     private FilteredSearchView listView;
     private final TextView[] chips = new TextView[3];
-    private final TextView[] topChips = new TextView[2];
+    private final TextView[] topChips = new TextView[3];
+    private ScrollView podsScroll;
+    private LinearLayout podsBox;
+    private LinearLayout latestBox;
+    private int podsBuild;
     private LinearLayout chatsRow;
     private ScrollView talksScroll;
     private LinearLayout talksBox;
     private KinwaveMiniPlayer miniPlayer;
     private final ArrayList<KinwaveTalkCell> talkCells = new ArrayList<>();
-    private static final int TOP_TALKS = 0, TOP_CHATS = 1;
+    private static final int TOP_TALKS = 0, TOP_PODS = 1, TOP_CHATS = 2;
     private int top = TOP_TALKS;
     private boolean talksAsked;
     private int page = PAGE_VOICE;
@@ -80,6 +88,14 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
         talksScroll.addView(talksBox, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         contentView.addView(talksScroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
+        podsScroll = new ScrollView(context);
+        podsScroll.setClipToPadding(false);
+        podsScroll.setVerticalScrollBarEnabled(false);
+        podsBox = new LinearLayout(context);
+        podsBox.setOrientation(LinearLayout.VERTICAL);
+        podsScroll.addView(podsBox, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        contentView.addView(podsScroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
         header = new LinearLayout(context);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
@@ -94,7 +110,7 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
 
         LinearLayout topRow = new LinearLayout(context);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
-        final String[] topNames = {"Talks", "My chats"};
+        final String[] topNames = {"Talks", "Podcasts", "My chats"};
         for (int i = 0; i < topChips.length; i++) {
             final int index = i;
             TextView chip = topChips[i] = new TextView(context);
@@ -154,6 +170,7 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
         final int mini = miniPlayer != null && miniPlayer.getVisibility() == View.VISIBLE ? dp(62) : 0;
         listView.setPagesPaddings(insetTop + dp(52 + 2 + 34 + 10 + 30 + 10), tabs + mini);
         talksScroll.setPadding(0, insetTop + dp(52 + 2 + 34 + 10), 0, tabs + mini + dp(12));
+        podsScroll.setPadding(0, insetTop + dp(52 + 2 + 34 + 10), 0, tabs + mini + dp(12));
         if (miniPlayer != null) {
             final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) miniPlayer.getLayoutParams();
             if (lp.bottomMargin != tabs + dp(6)) {
@@ -166,11 +183,187 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
     private void selectTop(int index) {
         top = index;
         updateChips();
+        showTop(false);
+    }
+
+    private void showTop(boolean reload) {
         if (top == TOP_CHATS) {
-            if (!loaded) load();
+            if (reload || !loaded) load();
+        } else if (top == TOP_PODS) {
+            buildPods();
         } else {
             showTalks();
         }
+    }
+
+    // ---- the Podcasts page ----
+
+    private void openShow(KinwavePodcasts.Show show) {
+        final Context context = getContext();
+        if (context == null) return;
+        final AlertDialog progress = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
+        progress.showDelayed(250);
+        KinwavePodcasts.episodes(show, list -> {
+            try {
+                progress.dismiss();
+            } catch (Throwable ignore) {
+            }
+            if (getContext() == null) return;
+            if (list == null || list.isEmpty()) {
+                BulletinFactory.of(this).createErrorBulletin("Could not open this show. Check the internet and try again.").show();
+                return;
+            }
+            presentFragment(new KinwaveTalkListActivity(show.title, list, true));
+        });
+    }
+
+    private void addShow() {
+        final Context context = getContext();
+        if (context == null) return;
+        final EditText input = new EditText(context);
+        input.setHint("https://…");
+        input.setSingleLine(true);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        input.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        input.setHintTextColor(getThemedColor(Theme.key_dialogTextHint));
+        FrameLayout box = new FrameLayout(context);
+        box.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 22, 4, 22, 0));
+        AlertDialog.Builder builder = new AlertDialog.Builder(context);
+        builder.setTitle("Add a podcast");
+        builder.setMessage("Paste the podcast's feed link (RSS).");
+        builder.setView(box);
+        builder.setNegativeButton("Cancel", null);
+        builder.setPositiveButton("Add", (d, w) -> {
+            final AlertDialog progress = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
+            progress.showDelayed(250);
+            KinwavePodcasts.add(input.getText().toString(), show -> {
+                try {
+                    progress.dismiss();
+                } catch (Throwable ignore) {
+                }
+                if (getContext() == null) return;
+                if (show == null) {
+                    BulletinFactory.of(this).createErrorBulletin("That link is not a podcast feed, or it could not be reached.").show();
+                } else {
+                    buildPods();
+                }
+            });
+        });
+        showDialog(builder.create());
+    }
+
+    private void showRow(KinwavePodcasts.Show show) {
+        final Context context = getContext();
+        final int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+        final int gray = getThemedColor(Theme.key_windowBackgroundGray);
+        FrameLayout row = new FrameLayout(context);
+        row.setBackground(Theme.getSelectorDrawable(false));
+        BackupImageView art = new BackupImageView(context);
+        art.setRoundRadius(dp(10));
+        if (show.image != null) {
+            art.setImage(show.image, "50_50", Theme.createRoundRectDrawable(dp(10), gray));
+        } else {
+            art.setImageDrawable(Theme.createRoundRectDrawable(dp(10), gray));
+        }
+        row.addView(art, LayoutHelper.createFrame(50, 50, Gravity.LEFT | Gravity.CENTER_VERTICAL, 16, 0, 0, 0));
+        TextView name = new TextView(context);
+        name.setText(show.title);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        name.setTypeface(AndroidUtilities.bold());
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        row.addView(name, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 78, 0, 118, 0));
+        final TextView follow = new TextView(context);
+        follow.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        follow.setTypeface(AndroidUtilities.bold());
+        follow.setGravity(Gravity.CENTER);
+        follow.setPadding(dp(12), 0, dp(12), 0);
+        final Runnable paint = () -> {
+            final boolean on = KinwavePodcasts.isFollowed(show.url);
+            follow.setText(on ? "Following" : "Follow");
+            follow.setTextColor(on ? getThemedColor(Theme.key_windowBackgroundWhiteGrayText) : 0xFFFFFFFF);
+            follow.setBackground(Theme.createRoundRectDrawable(dp(15), on ? gray : accent));
+        };
+        paint.run();
+        follow.setOnClickListener(v -> {
+            KinwavePodcasts.setFollowed(show.url, !KinwavePodcasts.isFollowed(show.url));
+            buildPods();
+        });
+        row.addView(follow, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 30, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 14, 0));
+        row.setOnClickListener(v -> openShow(show));
+        if (show.added) {
+            row.setOnLongClickListener(v -> {
+                AlertDialog.Builder builder = new AlertDialog.Builder(context);
+                builder.setTitle(show.title);
+                builder.setMessage("Remove this podcast from Kinwave?");
+                builder.setNegativeButton("Cancel", null);
+                builder.setPositiveButton("Remove", (d, w) -> {
+                    KinwavePodcasts.remove(show);
+                    buildPods();
+                });
+                showDialog(builder.create());
+                return true;
+            });
+        }
+        podsBox.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 66));
+    }
+
+    private void podsTitle(String text) {
+        TextView t = new TextView(getContext());
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        t.setTypeface(AndroidUtilities.bold());
+        t.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        podsBox.addView(t, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 18, 22, 18, 8));
+    }
+
+    private void buildPods() {
+        final Context context = getContext();
+        if (context == null || podsBox == null) return;
+        final int build = ++podsBuild;
+        final int scrollY = podsScroll.getScrollY();
+        podsBox.removeAllViews();
+        for (int i = talkCells.size() - 1; i >= 0; i--) {
+            if (talkCells.get(i).getParent() == null || talkCells.get(i).getParent() == latestBox) talkCells.remove(i);
+        }
+
+        LinearLayout pills = new LinearLayout(context);
+        pills.setOrientation(LinearLayout.HORIZONTAL);
+        pills.addView(pill("+  Add a podcast by link", this::addShow), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40));
+        podsBox.addView(pills, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 16, 6, 16, 0));
+
+        final ArrayList<KinwavePodcasts.Show> mine = KinwavePodcasts.followed();
+        if (!mine.isEmpty()) {
+            podsTitle("Latest from my shows");
+            latestBox = new LinearLayout(context);
+            latestBox.setOrientation(LinearLayout.VERTICAL);
+            latestBox.addView(note("Loading…"), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
+            podsBox.addView(latestBox, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            final LinearLayout box = latestBox;
+            KinwavePodcasts.latest(list -> {
+                if (build != podsBuild || getContext() == null) return;
+                box.removeAllViews();
+                if (list == null || list.isEmpty()) {
+                    box.addView(note("Nothing new could be loaded right now."), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
+                    return;
+                }
+                for (final KinwaveTalks.Talk episode : list) {
+                    KinwaveTalkCell cell = new KinwaveTalkCell(getContext());
+                    cell.set(episode, false);
+                    cell.setOnClickListener(v -> KinwaveTalks.play(currentAccount, list, episode));
+                    talkCells.add(cell);
+                    box.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 64));
+                }
+            });
+            podsTitle("My shows");
+            for (KinwavePodcasts.Show show : mine) showRow(show);
+        }
+
+        final ArrayList<KinwavePodcasts.Show> all = KinwavePodcasts.shows();
+        podsTitle("All shows (" + all.size() + ")");
+        for (KinwavePodcasts.Show show : all) showRow(show);
+        podsScroll.post(() -> podsScroll.scrollTo(0, scrollY));
     }
 
     // ---- the Talks page ----
@@ -409,6 +602,7 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
         chatsRow.setVisibility(top == TOP_CHATS ? View.VISIBLE : View.GONE);
         listView.setVisibility(top == TOP_CHATS ? View.VISIBLE : View.GONE);
         talksScroll.setVisibility(top == TOP_TALKS ? View.VISIBLE : View.GONE);
+        podsScroll.setVisibility(top == TOP_PODS ? View.VISIBLE : View.GONE);
     }
 
     private void selectPage(int index) {
@@ -430,16 +624,12 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
     @Override
     public void onResume() {
         super.onResume();
-        if (top == TOP_CHATS) {
-            if (!loaded) load();
-        } else {
-            showTalks();
-        }
+        showTop(false);
     }
 
     @Override
     public void onParentTabAppear() {
-        if (top == TOP_CHATS) load(); else showTalks();
+        showTop(true);
     }
 
     // ---- taps on a row ----

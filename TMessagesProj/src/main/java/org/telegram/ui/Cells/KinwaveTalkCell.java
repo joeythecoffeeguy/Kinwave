@@ -54,6 +54,7 @@ public class KinwaveTalkCell extends FrameLayout {
         heart.setScaleType(ImageView.ScaleType.CENTER);
         heart.setOnClickListener(v -> {
             if (talk == null) return;
+            KinwaveTalks.remember(talk);
             KinwaveTalks.setFavourite(talk.id, !KinwaveTalks.isFavourite(talk.id));
             updateHeart();
         });
