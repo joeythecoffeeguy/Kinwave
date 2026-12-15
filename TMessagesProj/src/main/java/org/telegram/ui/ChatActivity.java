@@ -568,6 +568,79 @@ public class ChatActivity extends BaseFragment implements
     private ImageView replyCloseImageView;
     private MentionsContainerView mentionContainer;
     private android.widget.HorizontalScrollView kwQuick;
+    private TextView kwTableBar;
+    private final Runnable kwTableChanged = this::kwUpdateTableBar;
+    private final Runnable kwTableTick = new Runnable() {
+        @Override
+        public void run() {
+            kwUpdateTableBar();
+            if (kwTableBar != null && kwTableBar.getVisibility() == View.VISIBLE) {
+                AndroidUtilities.runOnUIThread(this, 1000);
+            }
+        }
+    };
+
+    /** Round Table from the group menu: back to the table, join one that was posted here, or start one. */
+    private void kwOpenTable() {
+        if (getContext() == null || currentChat == null) return;
+        if (org.telegram.messenger.KinwaveTable.inTable()) {
+            presentFragment(new KinwaveTableActivity(null, null, 0));
+            return;
+        }
+        String found = null;
+        int foundDate = 0;
+        final int since = getConnectionsManager().getCurrentTime() - 3 * 3600;
+        for (int i = 0; i < messages.size(); i++) {
+            MessageObject m = messages.get(i);
+            if (m == null || m.messageOwner == null || m.messageOwner.date < since || m.messageOwner.date < foundDate) continue;
+            String c = org.telegram.messenger.KinwaveTable.codeIn(m.messageOwner.message);
+            if (c != null) {
+                found = c;
+                foundDate = m.messageOwner.date;
+            }
+        }
+        final String title = currentChat.title;
+        if (found == null) {
+            presentFragment(new KinwaveTableActivity(null, title, dialog_id));
+            return;
+        }
+        final String code = found;
+        AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), themeDelegate);
+        builder.setTitle("Round Table");
+        builder.setMessage("A table was already posted in this group (code " + code + "). Sitting at the same one keeps everyone together.");
+        builder.setPositiveButton("Take a seat", (d, w) -> presentFragment(new KinwaveTableActivity(code, null, dialog_id)));
+        builder.setNeutralButton("Start a new one", (d, w) -> presentFragment(new KinwaveTableActivity(null, title, dialog_id)));
+        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        showDialog(builder.create());
+    }
+
+    /** The bar under the top of the group while its table runs. */
+    private void kwUpdateTableBar() {
+        if (kwTableBar == null) return;
+        org.telegram.messenger.KinwaveTable.State st = org.telegram.messenger.KinwaveTable.state();
+        boolean show = st != null && org.telegram.messenger.KinwaveTable.inTable() && org.telegram.messenger.KinwaveTable.dialogId() == dialog_id && chatMode == 0 && !isInPreviewMode();
+        if (!show) {
+            if (kwTableBar.getVisibility() != View.GONE) kwTableBar.setVisibility(View.GONE);
+            return;
+        }
+        String line;
+        if (st.current != null) {
+            line = (org.telegram.messenger.KinwaveTable.myTurn() ? "Your turn" : st.current.name + " is sharing") + " \u00B7 " + org.telegram.messenger.KinwaveTable.clock(org.telegram.messenger.KinwaveTable.secondsLeft());
+        } else {
+            line = st.started ? "Between turns" : "Table open, not started";
+        }
+        if (!org.telegram.messenger.KinwaveTable.leading() && !org.telegram.messenger.KinwaveTable.myTurn()) {
+            int place = org.telegram.messenger.KinwaveTable.place();
+            if (place > 0) line += " \u00B7 you\u2019re " + org.telegram.messenger.KinwaveTable.ordinal(place);
+        }
+        kwTableBar.setText("\u25D4  " + line);
+        kwTableBar.setTranslationY(chatListViewPaddingTop - blurredViewTopOffset + dp(2));
+        if (kwTableBar.getVisibility() != View.VISIBLE) {
+            kwTableBar.setVisibility(View.VISIBLE);
+            AndroidUtilities.cancelRunOnUIThread(kwTableTick);
+            AndroidUtilities.runOnUIThread(kwTableTick, 1000);
+        }
+    }
     private android.widget.LinearLayout kwQuickRow;
     private boolean kwQuickShown;
 
@@ -1765,6 +1838,7 @@ public class ChatActivity extends BaseFragment implements
 
     private final static int search = 40;
     private final static int kw_say = 9001;
+    private final static int kw_table = 9002;
 
     private final static int topic_close = 60;
     private final static int open_forum = 61;
@@ -4136,6 +4210,8 @@ public class ChatActivity extends BaseFragment implements
                     getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("/help", dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false));
                 } else if (id == bot_settings) {
                     getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("/settings", dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false));
+                } else if (id == kw_table) {
+                    kwOpenTable();
                 } else if (id == kw_say) {
                     if (chatActivityEnterView != null && getContext() != null) {
                         org.telegram.ui.Components.KinwaveSayAlert.show(getContext(), chatActivityEnterView.getFieldText(), themeDelegate, text -> {
@@ -4554,6 +4630,9 @@ public class ChatActivity extends BaseFragment implements
 
             if (searchItem != null) {
                 headerItem.lazilyAddSubItem(search, R.drawable.msg_search, LocaleController.getString(R.string.Search));
+            }
+            if (chatMode == 0 && currentChat != null && !ChatObject.isChannelAndNotMegaGroup(currentChat)) {
+                headerItem.lazilyAddSubItem(kw_table, R.drawable.msg_recent, "Round Table");
             }
             if (org.telegram.messenger.Kinwave.sayHelp() && chatMode == 0) {
                 headerItem.lazilyAddSubItem(kw_say, R.drawable.msg_edit, "Help me say this");
@@ -7491,6 +7570,18 @@ public class ChatActivity extends BaseFragment implements
             contentView.addView(kwQuick, fadeIndex >= 0 ? fadeIndex + 1 : -1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.LEFT | Gravity.BOTTOM));
             kwBuildQuick();
             AndroidUtilities.runOnUIThread(this::kwUpdateQuick, 300);
+            kwTableBar = new TextView(context);
+            kwTableBar.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            kwTableBar.setTypeface(AndroidUtilities.bold());
+            kwTableBar.setSingleLine(true);
+            kwTableBar.setEllipsize(TextUtils.TruncateAt.END);
+            kwTableBar.setGravity(Gravity.CENTER);
+            kwTableBar.setPadding(dp(16), 0, dp(16), 0);
+            kwTableBar.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
+            kwTableBar.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(19), getThemedColor(Theme.key_featuredStickers_addButton), Theme.multAlpha(getThemedColor(Theme.key_featuredStickers_addButton), 0.85f)));
+            kwTableBar.setVisibility(View.GONE);
+            kwTableBar.setOnClickListener(v -> presentFragment(new KinwaveTableActivity(null, null, 0)));
+            contentView.addView(kwTableBar, fadeIndex >= 0 ? fadeIndex + 2 : -1, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 38, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 12, 0, 12, 0));
         }
         contentPreviewViewerDelegate = new ContentPreviewViewer.ContentPreviewViewerDelegate() {
             @Override
@@ -31424,6 +31515,11 @@ public class ChatActivity extends BaseFragment implements
         super.onResume();
         kwBuildQuick();
         kwUpdateQuick();
+        org.telegram.messenger.KinwaveTable.addListener(kwTableChanged);
+        if (org.telegram.messenger.KinwaveTable.dialogId() == dialog_id || !org.telegram.messenger.KinwaveTable.inTable()) {
+            org.telegram.messenger.KinwaveTable.resume();
+        }
+        kwUpdateTableBar();
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
@@ -31655,6 +31751,8 @@ public class ChatActivity extends BaseFragment implements
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         org.telegram.messenger.FeedReports.pendingLink.left(); // a link cancelled here sends nothing later
         super.onPause();
+        org.telegram.messenger.KinwaveTable.removeListener(kwTableChanged);
+        AndroidUtilities.cancelRunOnUIThread(kwTableTick);
         scrolling = false;
         if (scrimPopupWindow != null) {
             scrimPopupWindow.setPauseNotifications(false);

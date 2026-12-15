@@ -50,6 +50,7 @@ public class KinwaveSettingsActivity extends UniversalFragment {
     private static final int ID_SPONSOR_REMOVE = 41;
     private static final int ID_CIRCLE = 42;
     private static final int ID_FOLDERS = 43;
+    private static final int ID_TABLE = 44;
     private static final int ID_QUICK_ON = 50;
     private static final int ID_QUICK_EDIT = 51;
     private static final int ID_HIDE_NUMBER = 52;
@@ -77,6 +78,7 @@ public class KinwaveSettingsActivity extends UniversalFragment {
         }
         items.add(UItem.asButton(ID_CIRCLE, getString(R.string.KinwaveCircleCreate)));
         items.add(UItem.asButton(ID_FOLDERS, "Create starter folders"));
+        items.add(UItem.asButton(ID_TABLE, "Round Table", org.telegram.messenger.KinwaveTable.inTable() ? "Table " + org.telegram.messenger.KinwaveTable.code() : "Join or lead"));
         items.add(UItem.asShadow(getString(R.string.KinwaveCircleInfo)));
 
         items.add(UItem.asHeader(getString(R.string.KinwaveSafeMode)));
@@ -162,6 +164,9 @@ public class KinwaveSettingsActivity extends UniversalFragment {
                     Kinwave.setSayHelp(!Kinwave.sayHelp());
                     refresh();
                 });
+                break;
+            case ID_TABLE:
+                presentFragment(new KinwaveTableActivity(null, null, 0));
                 break;
             case ID_FOLDERS:
                 createStarterFolders(0, 0);

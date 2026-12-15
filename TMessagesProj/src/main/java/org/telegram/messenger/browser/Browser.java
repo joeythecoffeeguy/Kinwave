@@ -367,6 +367,25 @@ public class Browser {
         if (context == null || uri == null) {
             return;
         }
+        try {
+            // A Round Table invitation opens the table inside Kinwave.
+            final String kwHost = uri.getHost();
+            final String kwCode = kwHost != null && (kwHost.equals("anchorwave.app") || kwHost.equals("www.anchorwave.app")) ? org.telegram.messenger.KinwaveTable.codeIn(uri.toString()) : null;
+            if (kwCode != null) {
+                org.telegram.ui.ActionBar.BaseFragment last = org.telegram.ui.LaunchActivity.getSafeLastFragment();
+                if (last != null) {
+                    if (org.telegram.messenger.KinwaveTable.inTable() && kwCode.equals(org.telegram.messenger.KinwaveTable.code())) {
+                        last.presentFragment(new org.telegram.ui.KinwaveTableActivity(null, null, 0));
+                    } else {
+                        long kwDialog = last instanceof org.telegram.ui.ChatActivity ? ((org.telegram.ui.ChatActivity) last).getDialogId() : 0;
+                        last.presentFragment(new org.telegram.ui.KinwaveTableActivity(kwCode, null, kwDialog));
+                    }
+                    return;
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
         FeedReports.pendingLink.opened(uri.toString()); // a chat's open_link, sent at the open
         if (!keepWebAuthTokens) {
             uri = withoutWebAuthTokens(uri);
