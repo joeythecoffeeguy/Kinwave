@@ -32,7 +32,12 @@ import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
 
 /** Round Table: whose turn it is and the time left, while a meeting runs. */
-public class KinwaveTableActivity extends BaseFragment {
+public class KinwaveTableActivity extends BaseFragment implements org.telegram.messenger.NotificationCenter.NotificationCenterDelegate {
+    @Override
+    public void didReceivedNotification(int id, int account, Object... args) {
+        rebuild();
+    }
+
     private final String argCode;
     private final String argTitle;
     private final long argDialog;
@@ -95,6 +100,8 @@ public class KinwaveTableActivity extends BaseFragment {
     public void onResume() {
         super.onResume();
         KinwaveTable.addListener(onChange);
+        getNotificationCenter().addObserver(this, org.telegram.messenger.NotificationCenter.groupCallUpdated);
+        getNotificationCenter().addObserver(this, org.telegram.messenger.NotificationCenter.chatInfoDidLoad);
         KinwaveTable.resume();
         AndroidUtilities.cancelRunOnUIThread(tick);
         AndroidUtilities.runOnUIThread(tick, 500);
@@ -105,6 +112,8 @@ public class KinwaveTableActivity extends BaseFragment {
     public void onPause() {
         super.onPause();
         KinwaveTable.removeListener(onChange);
+        getNotificationCenter().removeObserver(this, org.telegram.messenger.NotificationCenter.groupCallUpdated);
+        getNotificationCenter().removeObserver(this, org.telegram.messenger.NotificationCenter.chatInfoDidLoad);
         AndroidUtilities.cancelRunOnUIThread(tick);
     }
 
@@ -433,6 +442,8 @@ public class KinwaveTableActivity extends BaseFragment {
         side.addView(each, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
         box.addView(hero, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
+        addSound();
+
         if (myTurn) {
             addButton("I’m finished", true, v -> KinwaveTable.done());
         }
@@ -528,6 +539,35 @@ public class KinwaveTableActivity extends BaseFragment {
             box.addView(text("First names only. Nothing is recorded. The table disappears when the leader ends it.", 13, Theme.key_windowBackgroundWhiteGrayText, false), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 16, 0, 0));
             addButton("Share the invitation", false, v -> share());
             addButton("Leave the table", false, v -> confirm("Leave the table?", "You can take a seat again with the code.", "Leave", KinwaveTable::leave));
+        }
+    }
+
+    /** Sound: the table carries none. In a group it comes from Telegram's own voice chat. */
+    private void addSound() {
+        final long did = KinwaveTable.dialogId();
+        final org.telegram.tgnet.TLRPC.Chat chat = did < 0 ? getMessagesController().getChat(-did) : null;
+        if (chat == null) {
+            box.addView(text("The table carries no sound. Talk on your meeting’s phone line, Zoom, or a group voice chat.", 13, Theme.key_windowBackgroundWhiteGrayText, false), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 10, 0, 0));
+            return;
+        }
+        final org.telegram.messenger.ChatObject.Call call = getMessagesController().getGroupCall(chat.id, true);
+        final boolean running = call != null || chat.call_active && chat.call_not_empty;
+        final org.telegram.messenger.voip.VoIPService service = org.telegram.messenger.voip.VoIPService.getSharedInstance();
+        final boolean inIt = service != null && service.getChat() != null && service.getChat().id == chat.id;
+        if (inIt) {
+            box.addView(text("🔊 You are in this group’s voice chat.", 13, Theme.key_windowBackgroundWhiteGrayText, false), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 10, 0, 0));
+        } else if (running) {
+            addButton("🔊 Join voice chat", true, v -> {
+                if (getParentActivity() == null) return;
+                org.telegram.ui.Components.voip.VoIPHelper.startCall(chat, null, null, false, getParentActivity(), this, getAccountInstance());
+            });
+        } else if (org.telegram.messenger.ChatObject.canManageCalls(chat)) {
+            addButton("🔊 Start voice chat", true, v -> {
+                if (getParentActivity() == null) return;
+                org.telegram.ui.Components.voip.VoIPHelper.showGroupCallAlert(this, chat, null, false, getAccountInstance());
+            });
+        } else {
+            box.addView(text("The table carries no sound. Ask a group admin to start the voice chat, then the Join button appears here.", 13, Theme.key_windowBackgroundWhiteGrayText, false), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 10, 0, 0));
         }
     }
 
