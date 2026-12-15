@@ -2266,8 +2266,12 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             final boolean noforwards = (
                 dialogId < 0 && MessagesController.getInstance(currentAccount).isPeerNoForwards(dialogId) ||
                 MessagesController.getInstance(currentAccount).isPeerNoForwards(messageObject.getDialogId()) ||
-                messageObject.messageOwner.noforwards
+                messageObject.messageOwner.noforwards ||
+                messageObject.kwStreamUrl != null // Kinwave: a talk or podcast is not a Telegram file, so it cannot be forwarded or added to a profile
             );
+            if (messageObject.kwStreamUrl != null) {
+                optionsButton.setVisibility(View.INVISIBLE);
+            }
             if (noforwards != this.noforwards) {
                 this.noforwards = noforwards;
 
