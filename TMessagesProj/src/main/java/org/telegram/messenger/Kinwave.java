@@ -64,6 +64,15 @@ public class Kinwave {
     }
 
     /** No Premium upgrade offers. On unless turned off in Kinwave Settings. */
+    /** "Help me say this" in the chat menu: ready-made caring words, on the phone only. */
+    public static boolean sayHelp() {
+        return get("sayHelp", true);
+    }
+
+    public static void setSayHelp(boolean value) {
+        set("sayHelp", value);
+    }
+
     public static boolean hidePremium() {
         return get("hidePremium", true);
     }

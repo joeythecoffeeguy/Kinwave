@@ -36,6 +36,7 @@ import java.util.ArrayList;
 public class KinwaveSettingsActivity extends UniversalFragment {
     private static final int ID_HIDE_STORIES = 1;
     private static final int ID_HIDE_PREMIUM = 2;
+    private static final int ID_SAY_HELP = 77;
     private static final int ID_SAFE = 10;
     private static final int ID_ADULT = 11;
     private static final int ID_STRANGERS = 12;
@@ -98,6 +99,9 @@ public class KinwaveSettingsActivity extends UniversalFragment {
         items.add(UItem.asButton(ID_PRIVATE, getString(R.string.KinwavePrivateApply)));
         items.add(UItem.asShadow(getString(R.string.KinwavePrivateInfo)));
 
+        items.add(UItem.asHeader("Smart help"));
+        items.add(UItem.asCheck(ID_SAY_HELP, "Help me say this").setChecked(Kinwave.sayHelp()));
+        items.add(UItem.asShadow("Adds \"Help me say this\" to the menu at the top of a chat: caring words for hard moments, and a calmer version of what you wrote. It works on your phone only. Nothing you type is sent anywhere."));
         items.add(UItem.asHeader(getString(R.string.KinwaveQuieter)));
         items.add(UItem.asCheck(ID_HIDE_STORIES, getString(R.string.KinwaveHideStories)).setChecked(Kinwave.hideStories()));
         items.add(UItem.asCheck(ID_HIDE_PREMIUM, getString(R.string.KinwaveHidePremium)).setChecked(Kinwave.hidePremium()));
@@ -130,6 +134,10 @@ public class KinwaveSettingsActivity extends UniversalFragment {
             case ID_HIDE_STORIES:
                 Kinwave.setHideStories(!Kinwave.hideStories());
                 getNotificationCenter().postNotificationName(NotificationCenter.storiesUpdated);
+                refresh();
+                break;
+            case ID_SAY_HELP:
+                Kinwave.setSayHelp(!Kinwave.sayHelp());
                 refresh();
                 break;
             case ID_HIDE_PREMIUM:
