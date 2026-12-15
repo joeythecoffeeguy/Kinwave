@@ -4664,7 +4664,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         floatingButtonStories = new FragmentFloatingButton(context, resourceProvider, true);
         floatingButtonStories.setContentDescription(getString(R.string.StoryPrivacyButtonPost));
         floatingButtonStories.setImageResource(R.drawable.outline_fab_story_24);
-        floatingButtonStories.setOnClickListener(v -> openStoriesRecorder());
+        floatingButtonStories.setOnClickListener(v -> {
+            if (org.telegram.messenger.Kinwave.sponsor(currentAccount) != 0) {
+                KinwaveSettingsActivity.talkToSponsor(this);
+            } else {
+                openStoriesRecorder();
+            }
+        });
         contentView.addView(floatingButtonStories, FragmentFloatingButton.createSubButtonLayoutParams());
 
         floatingButton3 = new FragmentFloatingButton(context, resourceProvider);
@@ -8867,7 +8873,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             floatingButton3.setButtonVisible(isVisible, animated);
         }
         if (floatingButtonStories != null) {
-            floatingButtonStories.setButtonVisible(isVisible, animated);
+            final boolean kwSponsor = org.telegram.messenger.Kinwave.sponsor(currentAccount) != 0;
+            floatingButtonStories.setImageResource(kwSponsor ? R.drawable.msg_message : R.drawable.outline_fab_story_24);
+            floatingButtonStories.setContentDescription(getString(kwSponsor ? R.string.KinwaveNeedToTalk : R.string.StoryPrivacyButtonPost));
+            floatingButtonStories.setButtonVisible(isVisible && org.telegram.messenger.Kinwave.subButtonShown(currentAccount), animated);
         }
     }
 

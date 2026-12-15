@@ -127,6 +127,7 @@ public class Kinwave {
     public static boolean isStranger(int account, TLRPC.User user, boolean ifUnknown) {
         if (user == null) return ifUnknown;
         if (!isStrangerUser(user, ifUnknown)) return false;
+        if (user.id == sponsor(account)) return false;
         try {
             Integer read = MessagesController.getInstance(account).dialogs_read_outbox_max.get(user.id);
             if (read != null && read > 0) return false;
@@ -202,6 +203,22 @@ public class Kinwave {
         if (message == null || message.messageOwner == null || message.messageOwner.media == null) return false;
         if (!(message.isPhoto() || message.isVideo() || message.isGif())) return false;
         return strangerMessage(message);
+    }
+
+    // ---- Sponsor ----
+
+    /** The one person the "I need to talk" button reaches. 0 when none is chosen. */
+    public static long sponsor(int account) {
+        return prefs().getLong("sponsor" + UserConfig.getInstance(account).getClientUserId(), 0);
+    }
+
+    public static void setSponsor(int account, long userId) {
+        prefs().edit().putLong("sponsor" + UserConfig.getInstance(account).getClientUserId(), userId).apply();
+    }
+
+    /** The small button above the pencil: shown for the sponsor, or for stories when those are not hidden. */
+    public static boolean subButtonShown(int account) {
+        return sponsor(account) != 0 || !hideStories();
     }
 
     // ---- PIN ----

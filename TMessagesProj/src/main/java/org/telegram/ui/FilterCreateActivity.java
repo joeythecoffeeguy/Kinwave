@@ -183,6 +183,9 @@ public class FilterCreateActivity extends BaseFragment {
         }
     }
 
+    /** Kinwave: a name to start a new folder with. Used once. */
+    public static String kwPresetName;
+
     public FilterCreateActivity() {
         this(null, null);
     }
@@ -200,7 +203,8 @@ public class FilterCreateActivity extends BaseFragment {
             while (getMessagesController().dialogFiltersById.get(filter.id) != null) {
                 filter.id++;
             }
-            filter.name = "";
+            filter.name = kwPresetName != null ? kwPresetName : "";
+            kwPresetName = null;
             filter.color = (int) (Math.random() * 8);
             creatingNew = true;
         }

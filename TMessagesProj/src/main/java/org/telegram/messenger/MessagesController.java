@@ -20339,6 +20339,15 @@ public class MessagesController extends BaseController implements NotificationCe
                 sortDialogs(null);
                 getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
             }
+            if (DialogObject.isUserDialog(dialogId) && !lastMessage.isOutOwner() && Kinwave.safe(Kinwave.STRANGERS) && Kinwave.isStranger(currentAccount, getUser(dialogId), false)) {
+                // A first message from a stranger: the chat goes to the Archive instead of the main list.
+                AndroidUtilities.runOnUIThread(() -> {
+                    TLRPC.Dialog kwDialog = dialogs_dict.get(dialogId);
+                    if (kwDialog != null && kwDialog.folder_id == 0 && Kinwave.isStranger(currentAccount, getUser(dialogId), false)) {
+                        addDialogToFolder(dialogId, 1, -1, 0);
+                    }
+                }, 2000);
+            }
             TLRPC.Dialog dialogFinal = dialog;
             getMessagesStorage().getDialogFolderId(dialogId, param -> {
                 if (param != -1) {

@@ -6,6 +6,16 @@
     <string name="KinwaveQuieter">Quieter</string>
     <string name="KinwaveHideStories">Hide Stories</string>
     <string name="KinwaveHidePremium">Hide Premium offers</string>
+    <string name="KinwaveCircle">My Circle</string>
+    <string name="KinwaveSponsor">My sponsor</string>
+    <string name="KinwaveSponsorNone">Choose</string>
+    <string name="KinwaveSponsorRemove">Remove sponsor</string>
+    <string name="KinwaveCircleCreate">Create my Circle folder</string>
+    <string name="KinwaveCircleName">Circle</string>
+    <string name="KinwaveCircleInfo">Your sponsor gets an \"I need to talk\" button above the pencil on the chat list, and is never treated as a stranger. The Circle folder is a normal Telegram folder for the people and groups that matter most.</string>
+    <string name="KinwaveNeedToTalk">I need to talk</string>
+    <string name="KinwaveTalkMessage">Message %1$s</string>
+    <string name="KinwaveTalkCall">Call %1$s</string>
     <string name="KinwaveSafeMode">Safe Mode</string>
     <string name="KinwaveSafeModeInfo">Safe Mode keeps adult content, strangers, public browsing and money offers out of the app. It is on from the start.</string>
     <string name="KinwaveSafeParts">What Safe Mode does</string>
@@ -16,7 +26,7 @@
     <string name="KinwaveSafePreview">Hide message text in notifications</string>
     <string name="KinwaveSafeMoney">Hide money features</string>
     <string name="KinwaveSafeScreen">Block screenshots</string>
-    <string name="KinwaveSafePartsInfo">Adult: chats and media marked 18+ will not open, with no \"view anyway\".\n\nStrangers: photos and videos from people you do not know (not in your contacts and never answered by you) stay blurred until you tap them, nothing from them downloads by itself, their messages make no sound, and their calls and secret-chat requests are declined. Calls never show your internet address.\n\nPublic browsing: no search for public channels, bots or posts, no hashtags, no GIF or web picture search, no \"similar channels\".\n\nJoined chats only: public groups, channels and bots you have not joined will not open from a link or a forward. Private invite links still work.\n\nNotifications: they show who wrote, never what was written.\n\nMoney: no Stars, wallet or gift offers in Settings.</string>
+    <string name="KinwaveSafePartsInfo">Adult: chats and media marked 18+ will not open, with no \"view anyway\".\n\nStrangers: photos and videos from people you do not know (not in your contacts and never answered by you) stay blurred until you tap them, nothing from them downloads by itself, their messages make no sound, a first message from them lands in the Archive, and their calls and secret-chat requests are declined. Calls never show your internet address.\n\nPublic browsing: no search for public channels, bots or posts, no hashtags, no GIF or web picture search, no \"similar channels\".\n\nJoined chats only: public groups, channels and bots you have not joined will not open from a link or a forward. Private invite links still work.\n\nNotifications: they show who wrote, never what was written.\n\nMoney: no Stars, wallet or gift offers in Settings.</string>
     <string name="KinwavePrivate">Account privacy</string>
     <string name="KinwavePrivateApply">Make my account private</string>
     <string name="KinwavePrivateInfo">One tap sets Telegram\'s own privacy choices to the private ones. You can still change each one in Privacy and Security.</string>

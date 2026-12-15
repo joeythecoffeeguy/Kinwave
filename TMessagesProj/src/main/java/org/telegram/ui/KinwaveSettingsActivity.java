@@ -4,6 +4,7 @@ import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
+import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.util.TypedValue;
@@ -15,7 +16,11 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Kinwave;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.Components.voip.VoIPHelper;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
@@ -40,6 +45,9 @@ public class KinwaveSettingsActivity extends UniversalFragment {
     private static final int ID_LINKS = 16;
     private static final int ID_PREVIEW = 17;
     private static final int ID_PRIVATE = 30;
+    private static final int ID_SPONSOR = 40;
+    private static final int ID_SPONSOR_REMOVE = 41;
+    private static final int ID_CIRCLE = 42;
     private static final int ID_PIN_SET = 20;
     private static final int ID_PIN_REMOVE = 21;
 
@@ -53,6 +61,16 @@ public class KinwaveSettingsActivity extends UniversalFragment {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        final long sponsorId = Kinwave.sponsor(currentAccount);
+        final TLRPC.User sponsor = sponsorId != 0 ? getMessagesController().getUser(sponsorId) : null;
+        items.add(UItem.asHeader(getString(R.string.KinwaveCircle)));
+        items.add(UItem.asButton(ID_SPONSOR, getString(R.string.KinwaveSponsor), sponsorId == 0 ? getString(R.string.KinwaveSponsorNone) : (sponsor != null ? UserObject.getUserName(sponsor) : "")));
+        if (sponsorId != 0) {
+            items.add(UItem.asButton(ID_SPONSOR_REMOVE, getString(R.string.KinwaveSponsorRemove)));
+        }
+        items.add(UItem.asButton(ID_CIRCLE, getString(R.string.KinwaveCircleCreate)));
+        items.add(UItem.asShadow(getString(R.string.KinwaveCircleInfo)));
+
         items.add(UItem.asHeader(getString(R.string.KinwaveSafeMode)));
         items.add(UItem.asCheck(ID_SAFE, getString(R.string.KinwaveSafeMode)).setChecked(Kinwave.safeMode()));
         items.add(UItem.asShadow(getString(R.string.KinwaveSafeModeInfo)));
@@ -136,6 +154,36 @@ public class KinwaveSettingsActivity extends UniversalFragment {
             case ID_MONEY:
                 togglePart(Kinwave.MONEY);
                 break;
+            case ID_SPONSOR: {
+                Bundle args = new Bundle();
+                args.putBoolean("onlyUsers", true);
+                args.putBoolean("destroyAfterSelect", true);
+                args.putBoolean("returnAsResult", true);
+                args.putBoolean("allowBots", false);
+                args.putBoolean("allowSelf", false);
+                ContactsActivity picker = new ContactsActivity(args);
+                picker.setDelegate((user, param, activity) -> {
+                    if (user != null) {
+                        Kinwave.setSponsor(currentAccount, user.id);
+                        refresh();
+                    }
+                });
+                presentFragment(picker);
+                break;
+            }
+            case ID_SPONSOR_REMOVE:
+                Kinwave.setSponsor(currentAccount, 0);
+                refresh();
+                break;
+            case ID_CIRCLE: {
+                ArrayList<Long> always = new ArrayList<>();
+                if (Kinwave.sponsor(currentAccount) != 0) {
+                    always.add(Kinwave.sponsor(currentAccount));
+                }
+                FilterCreateActivity.kwPresetName = getString(R.string.KinwaveCircleName);
+                presentFragment(new FilterCreateActivity(null, always));
+                break;
+            }
             case ID_LINKS:
                 togglePart(Kinwave.LINKS);
                 break;
@@ -216,6 +264,32 @@ public class KinwaveSettingsActivity extends UniversalFragment {
                 }
             });
         });
+    }
+
+    /** The "I need to talk" button: message or call the sponsor. */
+    public static void talkToSponsor(BaseFragment fragment) {
+        final int account = fragment.getCurrentAccount();
+        final long sponsorId = Kinwave.sponsor(account);
+        if (sponsorId == 0 || fragment.getContext() == null) return;
+        final TLRPC.User user = fragment.getMessagesController().getUser(sponsorId);
+        final String name = user != null ? UserObject.getFirstName(user) : "";
+        AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getContext(), fragment.getResourceProvider());
+        builder.setTitle(getString(R.string.KinwaveNeedToTalk));
+        builder.setItems(new CharSequence[]{
+            formatString(R.string.KinwaveTalkMessage, name),
+            formatString(R.string.KinwaveTalkCall, name)
+        }, new int[]{R.drawable.msg_message, R.drawable.msg_calls}, (di, which) -> {
+            if (which == 0) {
+                Bundle args = new Bundle();
+                args.putLong("user_id", sponsorId);
+                fragment.presentFragment(new ChatActivity(args));
+            } else if (user != null && fragment.getParentActivity() != null) {
+                TLRPC.UserFull full = fragment.getMessagesController().getUserFull(sponsorId);
+                VoIPHelper.startCall(user, false, full != null && full.video_calls_available, fragment.getParentActivity(), full, fragment.getAccountInstance());
+            }
+        });
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        fragment.showDialog(builder.create());
     }
 
     private void askPin(String title, Utilities.Callback<String> onEntered) {
