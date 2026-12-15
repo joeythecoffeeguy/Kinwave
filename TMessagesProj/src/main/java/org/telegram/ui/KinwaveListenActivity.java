@@ -459,7 +459,7 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
         final ArrayList<KinwaveTalks.Talk> all = KinwaveTalks.all();
 
         // Shortcuts: two rows of two, so nothing runs off the edge of the screen
-        final String[] names = {"Play something for me", "All talks (" + all.size() + ")", "Favourites", "Replay"};
+        final String[] names = {"Play something for me", "All talks (" + all.size() + ")", "Favourites", "Downloads", "Replay", null};
         final Runnable[] actions = {
             () -> {
                 if (all.isEmpty()) return;
@@ -469,12 +469,18 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
             },
             () -> open("All talks", new ArrayList<>(all)),
             () -> open("Favourite talks", KinwaveTalks.favourites()),
-            () -> open("Recently played", KinwaveTalks.recent())
+            () -> open("Downloads", org.telegram.messenger.KinwaveDownloads.list()),
+            () -> open("Recently played", KinwaveTalks.recent()),
+            null
         };
-        for (int r = 0; r < 2; r++) {
+        for (int r = 0; r < 3; r++) {
             LinearLayout shortcuts = new LinearLayout(context);
             shortcuts.setOrientation(LinearLayout.HORIZONTAL);
             for (int c = 0; c < 2; c++) {
+                if (names[r * 2 + c] == null) {
+                    shortcuts.addView(new View(context), LayoutHelper.createLinear(0, 40, 1f, 4, 0, 4, 0));
+                    continue;
+                }
                 TextView p = pill(names[r * 2 + c], actions[r * 2 + c]);
                 p.setPadding(dp(6), 0, dp(6), 0);
                 p.setSingleLine(true);

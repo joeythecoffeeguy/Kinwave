@@ -334,6 +334,11 @@ public class KinwaveTalks {
         if (t != null && t.url != null) known.put(t.id, t);
     }
 
+    /** Keeps a podcast episode's details on the phone, so it can be listed again after the app restarts. */
+    public static void keep(String id) {
+        persist(id);
+    }
+
     private static void persist(String id) {
         final Talk t = known.get(id);
         if (t == null || t.url == null) return;
@@ -510,7 +515,9 @@ public class KinwaveTalks {
         message.peer_id.user_id = message.from_id.user_id = UserConfig.getInstance(account).getClientUserId();
         message.date = (int) (System.currentTimeMillis() / 1000);
         message.message = "";
-        message.attachPath = "";
+        // A downloaded talk plays from the phone, with no internet needed.
+        final java.io.File local = KinwaveDownloads.file(t);
+        message.attachPath = local.exists() ? local.getAbsolutePath() : "";
         message.media = new TLRPC.TL_messageMediaDocument();
         message.media.flags |= 3;
         message.media.document = new TLRPC.TL_document();

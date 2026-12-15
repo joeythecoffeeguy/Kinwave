@@ -3967,6 +3967,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     }
                     audioPlayer.preparePlayer(Uri.fromFile(cacheFile), "other");
                     isStreamingCurrentAudio = false;
+                    if (messageObject.kwStreamUrl != null) KinwaveTalks.onPlay(messageObject);
                 } else if (messageObject.kwStreamUrl != null) {
                     audioPlayer.preparePlayer(Uri.parse(messageObject.kwStreamUrl), "other");
                     isStreamingCurrentAudio = true;

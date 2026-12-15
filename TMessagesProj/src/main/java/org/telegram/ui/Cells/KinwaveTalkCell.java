@@ -24,7 +24,8 @@ public class KinwaveTalkCell extends FrameLayout {
 
     private final BackupImageView art;
     private final TextView title, subtitle;
-    private final ImageView heart;
+    private final ImageView heart, download;
+    private final TextView percent;
     private KinwaveTalks.Talk talk;
     private boolean showLeft;
 
@@ -41,14 +42,14 @@ public class KinwaveTalkCell extends FrameLayout {
         title.setTypeface(AndroidUtilities.bold());
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        addView(title, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 74, 11, 56, 0));
+        addView(title, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 74, 11, 96, 0));
 
         subtitle = new TextView(context);
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         subtitle.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         subtitle.setSingleLine(true);
         subtitle.setEllipsize(TextUtils.TruncateAt.END);
-        addView(subtitle, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 74, 33, 56, 0));
+        addView(subtitle, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 74, 33, 96, 0));
 
         heart = new ImageView(context);
         heart.setScaleType(ImageView.ScaleType.CENTER);
@@ -59,6 +60,61 @@ public class KinwaveTalkCell extends FrameLayout {
             updateHeart();
         });
         addView(heart, LayoutHelper.createFrame(48, 48, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
+
+        // Keep on the phone: arrow = not downloaded, a number = downloading (tap to stop), tick = on the phone (tap to remove).
+        download = new ImageView(context);
+        download.setScaleType(ImageView.ScaleType.CENTER);
+        addView(download, LayoutHelper.createFrame(42, 48, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 50, 0));
+        percent = new TextView(context);
+        percent.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        percent.setTypeface(AndroidUtilities.bold());
+        percent.setGravity(Gravity.CENTER);
+        percent.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton));
+        addView(percent, LayoutHelper.createFrame(42, 48, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 50, 0));
+        final OnClickListener onDownload = v -> {
+            if (talk == null) return;
+            if (org.telegram.messenger.KinwaveDownloads.has(talk) || org.telegram.messenger.KinwaveDownloads.progress(talk) >= 0) {
+                org.telegram.messenger.KinwaveDownloads.remove(talk);
+            } else {
+                org.telegram.messenger.KinwaveDownloads.start(talk);
+            }
+            updateDownload();
+        };
+        download.setOnClickListener(onDownload);
+        percent.setOnClickListener(onDownload);
+    }
+
+    private final Runnable downloadsChanged = this::updateDownload;
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        org.telegram.messenger.KinwaveDownloads.addListener(downloadsChanged);
+        updateDownload();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        org.telegram.messenger.KinwaveDownloads.removeListener(downloadsChanged);
+    }
+
+    public void updateDownload() {
+        if (talk == null) return;
+        final float p = org.telegram.messenger.KinwaveDownloads.progress(talk);
+        final boolean has = org.telegram.messenger.KinwaveDownloads.has(talk);
+        if (p >= 0 && !has) {
+            download.setVisibility(INVISIBLE);
+            percent.setVisibility(VISIBLE);
+            percent.setText(Math.round(p * 100) + "%");
+            percent.setContentDescription("Downloading, tap to stop");
+        } else {
+            percent.setVisibility(GONE);
+            download.setVisibility(VISIBLE);
+            download.setImageResource(has ? R.drawable.msg_played : R.drawable.msg_download);
+            download.setColorFilter(new PorterDuffColorFilter(has ? Theme.getColor(Theme.key_featuredStickers_addButton) : Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText), 0.7f), PorterDuff.Mode.SRC_IN));
+            download.setContentDescription(has ? "On this phone, tap to remove" : "Download to this phone");
+        }
     }
 
     @Override
@@ -82,6 +138,7 @@ public class KinwaveTalkCell extends FrameLayout {
             art.setImageDrawable(Theme.createRoundRectDrawable(dp(8), gray));
         }
         updateHeart();
+        updateDownload();
         updatePlaying();
     }
 

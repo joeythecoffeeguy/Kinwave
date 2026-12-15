@@ -137,8 +137,10 @@ public class KinwaveSettingsActivity extends UniversalFragment {
                 refresh();
                 break;
             case ID_SAY_HELP:
-                Kinwave.setSayHelp(!Kinwave.sayHelp());
-                refresh();
+                guard(() -> {
+                    Kinwave.setSayHelp(!Kinwave.sayHelp());
+                    refresh();
+                });
                 break;
             case ID_HIDE_PREMIUM:
                 Kinwave.setHidePremium(!Kinwave.hidePremium());
