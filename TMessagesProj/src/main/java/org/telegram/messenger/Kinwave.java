@@ -291,4 +291,78 @@ public class Kinwave {
         editor.apply();
         return false;
     }
+
+    // ---- Quick replies ----
+
+    public static boolean quickReplies() {
+        return get("quickOn", true);
+    }
+
+    public static void setQuickReplies(boolean value) {
+        set("quickOn", value);
+    }
+
+    private static java.util.ArrayList<String> quickCache;
+
+    public static java.util.ArrayList<String> quickList() {
+        if (quickCache == null) {
+            java.util.ArrayList<String> list = new java.util.ArrayList<>();
+            String raw = prefs().getString("quickList", null);
+            if (raw == null) {
+                list.add("On my way");
+                list.add("Can I call you?");
+                list.add("Thank you \uD83D\uDE4F");
+                list.add("At a meeting, talk later");
+                list.add("Thinking of you");
+            } else {
+                try {
+                    org.json.JSONArray arr = new org.json.JSONArray(raw);
+                    for (int i = 0; i < arr.length(); i++) list.add(arr.getString(i));
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            }
+            quickCache = list;
+        }
+        return quickCache;
+    }
+
+    public static void saveQuickList(java.util.ArrayList<String> list) {
+        quickCache = new java.util.ArrayList<>(list);
+        prefs().edit().putString("quickList", new org.json.JSONArray(list).toString()).apply();
+    }
+
+    // ---- Extra privacy ----
+
+    /** Own phone number shown as dots inside the app. */
+    public static boolean hideNumber() {
+        return get("hideNumber", false);
+    }
+
+    public static void setHideNumber(boolean value) {
+        set("hideNumber", value);
+    }
+
+    public static String number(String formatted) {
+        return hideNumber() ? "\u2022\u2022\u2022 \u2022\u2022\u2022 \u2022\u2022\u2022\u2022" : formatted;
+    }
+
+    /** Telegram's passcode lock comes on the moment the app is left. */
+    public static boolean lockAtOnce() {
+        return get("lockAtOnce", false);
+    }
+
+    public static void setLockAtOnce(boolean value) {
+        set("lockAtOnce", value);
+    }
+
+    /** After a restore: forget what was read before. */
+    public static void reload() {
+        cache.clear();
+        quickCache = null;
+    }
+
+    public static SharedPreferences rawPrefs() {
+        return prefs();
+    }
 }

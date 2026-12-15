@@ -49,6 +49,12 @@ public class KinwaveSettingsActivity extends UniversalFragment {
     private static final int ID_SPONSOR = 40;
     private static final int ID_SPONSOR_REMOVE = 41;
     private static final int ID_CIRCLE = 42;
+    private static final int ID_FOLDERS = 43;
+    private static final int ID_QUICK_ON = 50;
+    private static final int ID_QUICK_EDIT = 51;
+    private static final int ID_HIDE_NUMBER = 52;
+    private static final int ID_LOCK_NOW = 53;
+    private static final int ID_BACKUP = 54;
     private static final int ID_PIN_SET = 20;
     private static final int ID_PIN_REMOVE = 21;
 
@@ -70,6 +76,7 @@ public class KinwaveSettingsActivity extends UniversalFragment {
             items.add(UItem.asButton(ID_SPONSOR_REMOVE, getString(R.string.KinwaveSponsorRemove)));
         }
         items.add(UItem.asButton(ID_CIRCLE, getString(R.string.KinwaveCircleCreate)));
+        items.add(UItem.asButton(ID_FOLDERS, "Create starter folders"));
         items.add(UItem.asShadow(getString(R.string.KinwaveCircleInfo)));
 
         items.add(UItem.asHeader(getString(R.string.KinwaveSafeMode)));
@@ -102,6 +109,20 @@ public class KinwaveSettingsActivity extends UniversalFragment {
         items.add(UItem.asHeader("Smart help"));
         items.add(UItem.asCheck(ID_SAY_HELP, "Help me say this").setChecked(Kinwave.sayHelp()));
         items.add(UItem.asShadow("Adds \"Help me say this\" to the menu at the top of a chat: caring words for hard moments, and a calmer version of what you wrote. It works on your phone only. Nothing you type is sent anywhere."));
+        items.add(UItem.asHeader("Quick replies"));
+        items.add(UItem.asCheck(ID_QUICK_ON, "Show quick replies above the keyboard").setChecked(Kinwave.quickReplies()));
+        items.add(UItem.asButton(ID_QUICK_EDIT, "Edit my quick replies", Kinwave.quickList().size() + " saved"));
+        items.add(UItem.asShadow("Short messages you send often. One tap puts it in the message box; you still press send. Saved on this phone only."));
+
+        items.add(UItem.asHeader("Extra privacy"));
+        items.add(UItem.asCheck(ID_HIDE_NUMBER, "Hide my phone number in the app").setChecked(Kinwave.hideNumber()));
+        items.add(UItem.asCheck(ID_LOCK_NOW, "Lock the moment I leave the app").setChecked(Kinwave.lockAtOnce()));
+        items.add(UItem.asShadow("Hiding shows dots where your own number would appear in Settings and your profile, for when someone sees your screen. Other people see what your Telegram privacy settings allow. The instant lock uses Telegram's own passcode."));
+
+        items.add(UItem.asHeader("Backup"));
+        items.add(UItem.asButton(ID_BACKUP, "Back up my Kinwave settings", org.telegram.messenger.KinwaveBackup.lastBackup() == 0 ? "Never" : org.telegram.messenger.LocaleController.formatDateAudio(org.telegram.messenger.KinwaveBackup.lastBackup() / 1000, true)));
+        items.add(UItem.asShadow("One small file in your own Saved Messages, so a reinstall does not lose your setup."));
+
         items.add(UItem.asHeader(getString(R.string.KinwaveQuieter)));
         items.add(UItem.asCheck(ID_HIDE_STORIES, getString(R.string.KinwaveHideStories)).setChecked(Kinwave.hideStories()));
         items.add(UItem.asCheck(ID_HIDE_PREMIUM, getString(R.string.KinwaveHidePremium)).setChecked(Kinwave.hidePremium()));
@@ -141,6 +162,35 @@ public class KinwaveSettingsActivity extends UniversalFragment {
                     Kinwave.setSayHelp(!Kinwave.sayHelp());
                     refresh();
                 });
+                break;
+            case ID_FOLDERS:
+                createStarterFolders(0, 0);
+                break;
+            case ID_QUICK_ON:
+                Kinwave.setQuickReplies(!Kinwave.quickReplies());
+                refresh();
+                break;
+            case ID_QUICK_EDIT:
+                presentFragment(new KinwaveQuickRepliesActivity());
+                break;
+            case ID_HIDE_NUMBER:
+                guard(() -> {
+                    Kinwave.setHideNumber(!Kinwave.hideNumber());
+                    refresh();
+                });
+                break;
+            case ID_LOCK_NOW:
+                guard(() -> {
+                    if (!Kinwave.lockAtOnce() && org.telegram.messenger.SharedConfig.passcodeHash.length() == 0) {
+                        BulletinFactory.of(this).createErrorBulletin("Set a Telegram passcode first: Settings, Privacy and Security, Passcode Lock.").show();
+                        return;
+                    }
+                    Kinwave.setLockAtOnce(!Kinwave.lockAtOnce());
+                    refresh();
+                });
+                break;
+            case ID_BACKUP:
+                guard(() -> presentFragment(new KinwaveBackupActivity()));
                 break;
             case ID_HIDE_PREMIUM:
                 Kinwave.setHidePremium(!Kinwave.hidePremium());
@@ -229,6 +279,56 @@ public class KinwaveSettingsActivity extends UniversalFragment {
                 });
                 break;
         }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        refresh();
+    }
+
+    private static final String[] STARTER_NAMES = {"Personal", "Groups", "Unread"};
+
+    /** Makes the ready-made folders one after another, skipping names that already exist. */
+    private void createStarterFolders(int index, int made) {
+        if (getContext() == null) return;
+        if (index >= STARTER_NAMES.length) {
+            getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
+            if (made == 0) {
+                BulletinFactory.of(this).createErrorBulletin("You already have these folders.").show();
+            } else {
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, made + (made == 1 ? " folder added to your chats." : " folders added to your chats.")).show();
+            }
+            return;
+        }
+        final String name = STARTER_NAMES[index];
+        final ArrayList<org.telegram.messenger.MessagesController.DialogFilter> have = getMessagesController().getDialogFilters();
+        for (int i = 0; i < have.size(); i++) {
+            if (name.equalsIgnoreCase(have.get(i).name)) {
+                createStarterFolders(index + 1, made);
+                return;
+            }
+        }
+        if (have.size() >= 10) {
+            BulletinFactory.of(this).createErrorBulletin("Telegram allows no more folders on this account.").show();
+            return;
+        }
+        final org.telegram.messenger.MessagesController.DialogFilter filter = new org.telegram.messenger.MessagesController.DialogFilter();
+        filter.name = name;
+        filter.id = 2;
+        while (getMessagesController().dialogFiltersById.get(filter.id) != null) {
+            filter.id++;
+        }
+        filter.order = have.size();
+        filter.pendingUnreadCount = filter.unreadCount = -1;
+        if (index == 0) {
+            filter.flags = org.telegram.messenger.MessagesController.DIALOG_FILTER_FLAG_CONTACTS | org.telegram.messenger.MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS;
+        } else if (index == 1) {
+            filter.flags = org.telegram.messenger.MessagesController.DIALOG_FILTER_FLAG_GROUPS;
+        } else {
+            filter.flags = org.telegram.messenger.MessagesController.DIALOG_FILTER_FLAG_ALL_CHATS | org.telegram.messenger.MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ;
+        }
+        FilterCreateActivity.saveFilterToServer(filter, filter.flags, filter.name, filter.entities, filter.title_noanimate, filter.color, filter.alwaysShow, filter.neverShow, filter.pinnedDialogs, true, false, true, true, true, this, () -> createStarterFolders(index + 1, made + 1));
     }
 
     /** Runs the change straight away when there is no PIN, otherwise asks for the PIN first. */

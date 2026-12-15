@@ -567,6 +567,58 @@ public class ChatActivity extends BaseFragment implements
     private Runnable tapForForwardingOptionsHitRunnable;
     private ImageView replyCloseImageView;
     private MentionsContainerView mentionContainer;
+    private android.widget.HorizontalScrollView kwQuick;
+    private android.widget.LinearLayout kwQuickRow;
+    private boolean kwQuickShown;
+
+    private void kwBuildQuick() {
+        if (kwQuickRow == null || getContext() == null) return;
+        kwQuickRow.removeAllViews();
+        final java.util.ArrayList<String> list = org.telegram.messenger.Kinwave.quickList();
+        for (int i = 0; i <= list.size(); i++) {
+            final boolean editPill = i == list.size();
+            final String text = editPill ? "+ Edit" : list.get(i);
+            TextView pill = new TextView(getContext());
+            pill.setText(text);
+            pill.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            pill.setTypeface(AndroidUtilities.bold());
+            pill.setSingleLine(true);
+            pill.setMaxWidth(dp(240));
+            pill.setEllipsize(TextUtils.TruncateAt.END);
+            pill.setGravity(Gravity.CENTER);
+            pill.setPadding(dp(13), 0, dp(13), 0);
+            pill.setTextColor(getThemedColor(editPill ? Theme.key_windowBackgroundWhiteGrayText : Theme.key_windowBackgroundWhiteBlueText));
+            pill.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(17), getThemedColor(Theme.key_windowBackgroundWhite), getThemedColor(Theme.key_listSelector)));
+            pill.setOnClickListener(v -> {
+                if (editPill) {
+                    presentFragment(new KinwaveQuickRepliesActivity());
+                } else if (chatActivityEnterView != null) {
+                    chatActivityEnterView.setFieldText(text);
+                    chatActivityEnterView.openKeyboard();
+                }
+            });
+            kwQuickRow.addView(pill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 34, Gravity.CENTER_VERTICAL, i == 0 ? 10 : 0, 0, 7, 0));
+        }
+    }
+
+    /** The quick replies row: only in a normal chat, with an empty message box that can be typed in. */
+    private void kwUpdateQuick() {
+        if (kwQuick == null) return;
+        boolean show = org.telegram.messenger.Kinwave.quickReplies() && chatMode == 0 && !isInPreviewMode() && !isInsideContainer
+            && chatActivityEnterView != null && chatActivityEnterView.getVisibility() == View.VISIBLE
+            && !chatActivityEnterView.isEditingMessage() && !chatActivityEnterView.isRecordingAudioVideo()
+            && TextUtils.isEmpty(chatActivityEnterView.getFieldText())
+            && (bottomOverlay == null || bottomOverlay.getVisibility() != View.VISIBLE)
+            && (searchContainer == null || searchContainer.getVisibility() != View.VISIBLE)
+            && (actionBar == null || !actionBar.isActionModeShowed())
+            && UserObject.isUserSelf(currentUser) == false;
+        if (show != kwQuickShown) {
+            kwQuickShown = show;
+            kwQuick.setVisibility(show ? View.VISIBLE : View.GONE);
+            checkUi_chatListViewPaddings();
+            checkUi_botMenuPosition();
+        }
+    }
     private AnimatorSet mentionListAnimation;
     public ChatAttachAlert chatAttachAlert;
     @Nullable
@@ -2201,6 +2253,7 @@ public class ChatActivity extends BaseFragment implements
         @Override
         public void onTextChanged(final CharSequence text, boolean bigChange, boolean fromDraft) {
             MediaController.getInstance().setInputFieldHasText(!TextUtils.isEmpty(text) || chatActivityEnterView.isEditingMessage());
+            kwUpdateQuick();
             if (mentionContainer != null && mentionContainer.getAdapter() != null) {
                 mentionContainer.getAdapter().searchUsernameOrHashtag(text, chatActivityEnterView.getCursorPosition(), messages, false, false);
             }
@@ -7424,6 +7477,20 @@ public class ChatActivity extends BaseFragment implements
         {
             final int indexToAdd = chatActivityFadeView != null ? contentView.indexOfChild(chatActivityFadeView) : -1;
             contentView.addView(mentionContainer, indexToAdd, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 110, Gravity.LEFT | Gravity.BOTTOM));
+        }
+        {
+            kwQuick = new android.widget.HorizontalScrollView(context);
+            kwQuick.setHorizontalScrollBarEnabled(false);
+            kwQuick.setClipToPadding(false);
+            kwQuick.setVisibility(View.GONE);
+            kwQuickShown = false;
+            kwQuickRow = new android.widget.LinearLayout(context);
+            kwQuickRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            kwQuick.addView(kwQuickRow, new FrameLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
+            final int fadeIndex = chatActivityFadeView != null ? contentView.indexOfChild(chatActivityFadeView) : -1;
+            contentView.addView(kwQuick, fadeIndex >= 0 ? fadeIndex + 1 : -1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.LEFT | Gravity.BOTTOM));
+            kwBuildQuick();
+            AndroidUtilities.runOnUIThread(this::kwUpdateQuick, 300);
         }
         contentPreviewViewerDelegate = new ContentPreviewViewer.ContentPreviewViewerDelegate() {
             @Override
@@ -12751,7 +12818,7 @@ public class ChatActivity extends BaseFragment implements
             paddingBottom = AndroidUtilities.navigationBarHeight;
         } else {
             paddingBottom = blurredViewBottomOffset + dp(9 + 7)
-                + inputIslandHeightCurrent
+                + inputIslandHeightCurrent + (kwQuickShown ? dp(42) : 0)
                 + getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM)
                 + windowInsetsStateHolder.getAnimatedMaxBottomInset();
         }
@@ -31355,6 +31422,8 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        kwBuildQuick();
+        kwUpdateQuick();
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
@@ -47923,6 +47992,9 @@ public class ChatActivity extends BaseFragment implements
 
         if (chatActivityEnterView != null && chatActivityEnterView.botCommandsMenuContainer != null) {
             chatActivityEnterView.botCommandsMenuContainer.setTranslationY(-margin);
+        }
+        if (kwQuick != null) {
+            kwQuick.setTranslationY(-(margin - dp(4)));
         }
         if (mentionContainer != null) {
             mentionContainer.setTranslationY(mentionContainer.isReversed() ? dp(5) : -margin);
