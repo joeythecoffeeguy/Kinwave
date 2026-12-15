@@ -583,6 +583,7 @@ public class MessagesController extends BaseController implements NotificationCe
         return !config.starsLocked.get();
     }
     public boolean premiumFeaturesBlocked() {
+        if (Kinwave.hidePremium() && !getUserConfig().isPremium()) return true;
         return config.premiumLocked.get() && !getUserConfig().isPremium();
     }
     public boolean premiumPurchaseBlocked() {

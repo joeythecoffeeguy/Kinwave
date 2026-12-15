@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="AppName">Kinwave</string>
+    <string name="KinwaveSettings">Kinwave Settings</string>
+    <string name="KinwaveSettingsInfo">Quieter look and Kinwave extras</string>
+    <string name="KinwaveQuieter">Quieter</string>
+    <string name="KinwaveHideStories">Hide Stories</string>
+    <string name="KinwaveHidePremium">Hide Premium offers</string>
+    <string name="KinwaveQuieterInfo">Stories and upgrade offers stay out of the way. Turn either switch off to bring them back.</string>
     <string name="AppNameBeta">Kinwave Beta</string>
     <string name="LanguageName">English</string>
     <string name="English">English</string>
