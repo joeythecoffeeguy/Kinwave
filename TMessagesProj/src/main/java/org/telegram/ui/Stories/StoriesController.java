@@ -3135,6 +3135,7 @@ public class StoriesController {
         public boolean load(boolean force, int count, List<Integer> ids) {
             if (loading) return false;
             if (last_offset == null) return false;
+            if (org.telegram.messenger.Kinwave.safe(org.telegram.messenger.Kinwave.DISCOVERY)) return false;
 
             TL_stories.TL_stories_searchPosts req = new TL_stories.TL_stories_searchPosts();
             req.offset = last_offset;

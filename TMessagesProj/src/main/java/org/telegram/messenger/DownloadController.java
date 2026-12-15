@@ -619,7 +619,7 @@ public class DownloadController extends BaseController implements NotificationCe
         if (messageObject.sponsoredMedia != null) {
             return true;
         }
-        if (messageObject.isHiddenSensitive())
+        if (messageObject.isHiddenSensitive() || Kinwave.strangerMessage(messageObject))
             return false;
         return canDownloadMediaInternal(messageObject) == 1;
     }
@@ -662,7 +662,7 @@ public class DownloadController extends BaseController implements NotificationCe
         if (messageObject.sponsoredMedia != null) {
             return 2;
         }
-        if (messageObject.isHiddenSensitive())
+        if (messageObject.isHiddenSensitive() || Kinwave.strangerMessage(messageObject))
             return 0;
         return canDownloadMediaInternal(messageObject);
     }
@@ -680,7 +680,7 @@ public class DownloadController extends BaseController implements NotificationCe
         if (messageObject.sponsoredMedia != null) {
             return 2;
         }
-        if (messageObject.isHiddenSensitive())
+        if (messageObject.isHiddenSensitive() || Kinwave.strangerMessage(messageObject))
             return 0;
         return canDownloadMediaInternal(messageObject, overrideSize);
     }

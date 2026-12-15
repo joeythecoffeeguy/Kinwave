@@ -1614,6 +1614,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     }
 
     private void searchImages(boolean gif, final String query, final String offset, boolean searchUser) {
+        if (org.telegram.messenger.Kinwave.safe(org.telegram.messenger.Kinwave.DISCOVERY)) return;
         if (searching) {
             searching = false;
             if (imageReqId != 0) {

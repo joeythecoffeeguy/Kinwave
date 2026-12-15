@@ -1,23 +1,47 @@
 package org.telegram.ui;
 
+import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
+
 import android.content.Context;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.Kinwave;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
-import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.messenger.Utilities;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.EditTextBoldCursor;
+import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
-import org.telegram.utils.settings.SharedSettings;
+
 import java.util.ArrayList;
-import org.telegram.messenger.Kinwave;
-import org.telegram.messenger.NotificationCenter;
 
 /** Kinwave Settings: the choices Kinwave adds on top of Telegram's own settings. */
 public class KinwaveSettingsActivity extends UniversalFragment {
     private static final int ID_HIDE_STORIES = 1;
     private static final int ID_HIDE_PREMIUM = 2;
+    private static final int ID_SAFE = 10;
+    private static final int ID_ADULT = 11;
+    private static final int ID_STRANGERS = 12;
+    private static final int ID_DISCOVERY = 13;
+    private static final int ID_MONEY = 14;
+    private static final int ID_SCREEN = 15;
+    private static final int ID_PIN_SET = 20;
+    private static final int ID_PIN_REMOVE = 21;
+
+    /** The PIN was typed correctly while this page is open. */
+    private boolean unlocked;
 
     @Override
     protected CharSequence getTitle() {
@@ -26,10 +50,51 @@ public class KinwaveSettingsActivity extends UniversalFragment {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        items.add(UItem.asHeader(getString(R.string.KinwaveSafeMode)));
+        items.add(UItem.asCheck(ID_SAFE, getString(R.string.KinwaveSafeMode)).setChecked(Kinwave.safeMode()));
+        items.add(UItem.asShadow(getString(R.string.KinwaveSafeModeInfo)));
+
+        if (Kinwave.safeMode()) {
+            items.add(UItem.asHeader(getString(R.string.KinwaveSafeParts)));
+            items.add(UItem.asCheck(ID_ADULT, getString(R.string.KinwaveSafeAdult)).setChecked(Kinwave.part(Kinwave.ADULT)));
+            items.add(UItem.asCheck(ID_STRANGERS, getString(R.string.KinwaveSafeStrangers)).setChecked(Kinwave.part(Kinwave.STRANGERS)));
+            items.add(UItem.asCheck(ID_DISCOVERY, getString(R.string.KinwaveSafeDiscovery)).setChecked(Kinwave.part(Kinwave.DISCOVERY)));
+            items.add(UItem.asCheck(ID_MONEY, getString(R.string.KinwaveSafeMoney)).setChecked(Kinwave.part(Kinwave.MONEY)));
+            items.add(UItem.asCheck(ID_SCREEN, getString(R.string.KinwaveSafeScreen)).setChecked(Kinwave.part(Kinwave.SCREEN)));
+            items.add(UItem.asShadow(getString(R.string.KinwaveSafePartsInfo)));
+        }
+
+        items.add(UItem.asHeader(getString(R.string.KinwavePin)));
+        items.add(UItem.asButton(ID_PIN_SET, getString(Kinwave.hasPin() ? R.string.KinwavePinChange : R.string.KinwavePinSet)));
+        if (Kinwave.hasPin()) {
+            items.add(UItem.asButton(ID_PIN_REMOVE, getString(R.string.KinwavePinRemove)));
+        }
+        items.add(UItem.asShadow(getString(R.string.KinwavePinInfo)));
+
         items.add(UItem.asHeader(getString(R.string.KinwaveQuieter)));
         items.add(UItem.asCheck(ID_HIDE_STORIES, getString(R.string.KinwaveHideStories)).setChecked(Kinwave.hideStories()));
         items.add(UItem.asCheck(ID_HIDE_PREMIUM, getString(R.string.KinwaveHidePremium)).setChecked(Kinwave.hidePremium()));
         items.add(UItem.asShadow(getString(R.string.KinwaveQuieterInfo)));
+    }
+
+    private void refresh() {
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(true);
+        }
+    }
+
+    private void toast(int stringRes) {
+        BulletinFactory.of(this).createErrorBulletin(getString(stringRes)).show();
+    }
+
+    private void togglePart(String key) {
+        guard(() -> {
+            Kinwave.setPart(key, !Kinwave.part(key));
+            refresh();
+            if (Kinwave.SCREEN.equals(key) || Kinwave.DISCOVERY.equals(key)) {
+                toast(R.string.KinwaveRestartNote);
+            }
+        });
     }
 
     @Override
@@ -38,14 +103,119 @@ public class KinwaveSettingsActivity extends UniversalFragment {
             case ID_HIDE_STORIES:
                 Kinwave.setHideStories(!Kinwave.hideStories());
                 getNotificationCenter().postNotificationName(NotificationCenter.storiesUpdated);
+                refresh();
                 break;
             case ID_HIDE_PREMIUM:
                 Kinwave.setHidePremium(!Kinwave.hidePremium());
+                refresh();
                 break;
-            default:
-                return;
+            case ID_SAFE:
+                guard(() -> {
+                    Kinwave.setSafeMode(!Kinwave.safeMode());
+                    refresh();
+                });
+                break;
+            case ID_ADULT:
+                togglePart(Kinwave.ADULT);
+                break;
+            case ID_STRANGERS:
+                togglePart(Kinwave.STRANGERS);
+                break;
+            case ID_DISCOVERY:
+                togglePart(Kinwave.DISCOVERY);
+                break;
+            case ID_MONEY:
+                togglePart(Kinwave.MONEY);
+                break;
+            case ID_SCREEN:
+                togglePart(Kinwave.SCREEN);
+                break;
+            case ID_PIN_SET:
+                guard(this::chooseNewPin);
+                break;
+            case ID_PIN_REMOVE:
+                guard(() -> {
+                    Kinwave.clearPin();
+                    unlocked = false;
+                    refresh();
+                });
+                break;
         }
-        listView.adapter.update(true);
+    }
+
+    /** Runs the change straight away when there is no PIN, otherwise asks for the PIN first. */
+    private void guard(Runnable change) {
+        if (!Kinwave.hasPin() || unlocked) {
+            change.run();
+            return;
+        }
+        int wait = Kinwave.pinWaitSeconds();
+        if (wait > 0) {
+            BulletinFactory.of(this).createErrorBulletin(formatString(R.string.KinwavePinWait, wait)).show();
+            return;
+        }
+        askPin(getString(R.string.KinwavePinEnter), pin -> {
+            if (Kinwave.checkPin(pin)) {
+                unlocked = true;
+                change.run();
+            } else {
+                int w = Kinwave.pinWaitSeconds();
+                if (w > 0) {
+                    BulletinFactory.of(this).createErrorBulletin(formatString(R.string.KinwavePinWait, w)).show();
+                } else {
+                    toast(R.string.KinwavePinWrong);
+                }
+            }
+        });
+    }
+
+    private void chooseNewPin() {
+        askPin(getString(R.string.KinwavePinChoose), first -> {
+            if (first.length() < 4) {
+                toast(R.string.KinwavePinShort);
+                return;
+            }
+            askPin(getString(R.string.KinwavePinAgain), second -> {
+                if (!first.equals(second)) {
+                    toast(R.string.KinwavePinNoMatch);
+                    return;
+                }
+                if (Kinwave.setPin(first)) {
+                    unlocked = false;
+                    refresh();
+                }
+            });
+        });
+    }
+
+    private void askPin(String title, Utilities.Callback<String> onEntered) {
+        final Context context = getContext();
+        if (context == null) return;
+        final EditTextBoldCursor edit = new EditTextBoldCursor(context);
+        edit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
+        edit.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        edit.setHintColor(getThemedColor(Theme.key_dialogTextHint));
+        edit.setCursorColor(getThemedColor(Theme.key_dialogTextBlack));
+        edit.setLineColors(getThemedColor(Theme.key_dialogInputField), getThemedColor(Theme.key_dialogInputFieldActivated), getThemedColor(Theme.key_text_RedBold));
+        edit.setHintText(getString(R.string.KinwavePinHint));
+        edit.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        edit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8)});
+        edit.setGravity(Gravity.CENTER);
+        edit.setSingleLine(true);
+        edit.setBackground(null);
+        final FrameLayout frame = new FrameLayout(context);
+        frame.addView(edit, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP, 24, 8, 24, 0));
+        final AlertDialog dialog = new AlertDialog.Builder(context, getResourceProvider())
+            .setTitle(title)
+            .setView(frame)
+            .setPositiveButton(getString(R.string.OK), (di, which) -> onEntered.run(edit.getText().toString()))
+            .setNegativeButton(getString(R.string.Cancel), null)
+            .create();
+        dialog.setOnShowListener(di -> {
+            edit.requestFocus();
+            AndroidUtilities.showKeyboard(edit);
+        });
+        showDialog(dialog);
     }
 
     @Override

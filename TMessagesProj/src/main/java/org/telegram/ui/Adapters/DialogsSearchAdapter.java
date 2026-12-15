@@ -1298,7 +1298,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
 
             final String finalHashtag = hashtag;
 
-            if (finalHashtag != null) {
+            if (finalHashtag != null && !org.telegram.messenger.Kinwave.safe(org.telegram.messenger.Kinwave.DISCOVERY)) {
                 waitingResponseCount++;
                 AndroidUtilities.runOnUIThread(searchHashtagRunnable = () -> {
                     searchHashtagRunnable = null;

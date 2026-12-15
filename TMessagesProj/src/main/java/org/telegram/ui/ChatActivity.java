@@ -43912,6 +43912,10 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void didPressRevealSensitiveContent(ChatMessageCell cell) {
+            if (org.telegram.messenger.Kinwave.safe(org.telegram.messenger.Kinwave.ADULT)) {
+                org.telegram.messenger.Kinwave.toastBlocked();
+                return;
+            }
             if (!getMessagesController().showSensitiveContent()) {
                 final AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
                 progressDialog.showDelayed(200);

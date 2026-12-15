@@ -197,6 +197,10 @@ public class SecretChatHelper extends BaseController {
                 user = usersDict.get(userId);
             }
             newChat.user_id = userId;
+            if (Kinwave.safe(Kinwave.STRANGERS) && Kinwave.isStrangerUser(user, true)) {
+                declineSecretChat(newChat.id, false);
+                return;
+            }
             TLRPC.Dialog dialog = new TLRPC.TL_dialog();
             dialog.id = dialog_id;
             dialog.folder_id = newChat.folder_id;

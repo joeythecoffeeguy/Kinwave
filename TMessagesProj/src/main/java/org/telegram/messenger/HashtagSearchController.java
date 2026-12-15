@@ -219,6 +219,13 @@ public class HashtagSearchController {
                 }
                 request = req;
             } else {
+                if (Kinwave.safe(Kinwave.DISCOVERY)) {
+                    search.loading = false;
+                    search.endReached = true;
+                    search.count = 0;
+                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.hashtagSearchUpdated, guid, search.count, search.endReached, search.getMask(), search.selectedIndex, 0);
+                    return;
+                }
                 TLRPC.TL_channels_searchPosts req = new TLRPC.TL_channels_searchPosts();
                 req.flags |= 1;
                 req.hashtag = query;

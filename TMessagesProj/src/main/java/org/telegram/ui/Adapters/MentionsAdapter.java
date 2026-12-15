@@ -681,6 +681,10 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
 //    }
 
     private void searchForContextBot(final String username, final String query) {
+        if (username != null && org.telegram.messenger.Kinwave.safe(org.telegram.messenger.Kinwave.DISCOVERY)) {
+            searchForContextBot(null, null);
+            return;
+        }
         if (foundContextBot != null && foundContextBot.username != null && foundContextBot.username.equals(username) && searchingContextQuery != null && searchingContextQuery.equals(query)) {
             return;
         }

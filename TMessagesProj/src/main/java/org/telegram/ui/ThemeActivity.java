@@ -808,7 +808,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             otherHeaderRow = rowCount++;
             directShareRow = rowCount++;
             TL_account.contentSettings contentSettings = getMessagesController().getContentSettings();
-            if (contentSettings != null && contentSettings.sensitive_can_change) {
+            if (!org.telegram.messenger.Kinwave.safe(org.telegram.messenger.Kinwave.ADULT) && contentSettings != null && contentSettings.sensitive_can_change) {
                 sensitiveContentRow = rowCount++;
             }
             sendByEnterRow = rowCount++;

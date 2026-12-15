@@ -580,6 +580,7 @@ public class MessagesController extends BaseController implements NotificationCe
     public int transcribeButtonPressed;
 
     public boolean starsPurchaseAvailable() {
+        if (Kinwave.safe(Kinwave.MONEY)) return false;
         return !config.starsLocked.get();
     }
     public boolean premiumFeaturesBlocked() {
@@ -18702,6 +18703,18 @@ public class MessagesController extends BaseController implements NotificationCe
                                 }
                                 continue;
                             }
+                            final long kwCaller = call.participant_id == getUserConfig().getClientUserId() ? call.admin_id : call.participant_id;
+                            if (Kinwave.safe(Kinwave.STRANGERS) && Kinwave.isStrangerUser(getUser(kwCaller), true)) {
+                                final TL_phone.discardCall kwReq = new TL_phone.discardCall();
+                                kwReq.peer = new TLRPC.TL_inputPhoneCall();
+                                kwReq.peer.access_hash = call.access_hash;
+                                kwReq.peer.id = call.id;
+                                kwReq.reason = new TLRPC.TL_phoneCallDiscardReasonBusy();
+                                getConnectionsManager().sendRequest(kwReq, (kwRes, kwErr) -> {
+                                    if (kwRes != null) processUpdates((TLRPC.Updates) kwRes, false);
+                                });
+                                continue;
+                            }
                             boolean notificationsDisabled = false;
                             if (!NotificationManagerCompat.from(ApplicationLoader.applicationContext).areNotificationsEnabled()) {
                                 notificationsDisabled = true;
@@ -20941,11 +20954,12 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         for (int a = 0, N = reasons.size(); a < N; a++) {
             TLRPC.RestrictionReason reason = reasons.get(a);
+            if (Kinwave.safe(Kinwave.ADULT) && Kinwave.isAdultReason(reason.reason)) return TextUtils.isEmpty(reason.text) ? Kinwave.blockedText() : reason.text;
             if (ignoreRestrictionReasons != null && ignoreRestrictionReasons.contains(reason.reason)) continue;
             if ("sensitive".equals(reason.reason)) continue;
             if (
                 "all".equals(reason.platform) ||
-                ("android".equals(reason.platform) || "android-ios".equals(reason.platform) || "ios-android".equals(reason.platform)) && (!ApplicationLoader.isStandaloneBuild() && !BuildVars.isBetaApp() || BuildVars.DEBUG_PRIVATE_VERSION) ||
+                ("android".equals(reason.platform) || "android-ios".equals(reason.platform) || "ios-android".equals(reason.platform)) && (org.telegram.messenger.Kinwave.safe(org.telegram.messenger.Kinwave.ADULT) || !ApplicationLoader.isStandaloneBuild() && !BuildVars.isBetaApp() || BuildVars.DEBUG_PRIVATE_VERSION) ||
                 "android-all".equals(reason.platform)
             ) {
                 return reason.text;
@@ -20960,10 +20974,10 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         for (int a = 0, N = reasons.size(); a < N; a++) {
             TLRPC.RestrictionReason reason = reasons.get(a);
-            if (ignoreRestrictionReasons != null && ignoreRestrictionReasons.contains(reason.reason)) continue;
+            if (!Kinwave.safe(Kinwave.ADULT) && ignoreRestrictionReasons != null && ignoreRestrictionReasons.contains(reason.reason)) continue;
             if (
                 "all".equals(reason.platform) ||
-                ("android".equals(reason.platform) || "android-ios".equals(reason.platform) || "ios-android".equals(reason.platform)) && (!ApplicationLoader.isStandaloneBuild() && !BuildVars.isBetaApp() || BuildVars.DEBUG_PRIVATE_VERSION) ||
+                ("android".equals(reason.platform) || "android-ios".equals(reason.platform) || "ios-android".equals(reason.platform)) && (org.telegram.messenger.Kinwave.safe(org.telegram.messenger.Kinwave.ADULT) || !ApplicationLoader.isStandaloneBuild() && !BuildVars.isBetaApp() || BuildVars.DEBUG_PRIVATE_VERSION) ||
                 "android-all".equals(reason.platform)
             ) {
                 if ("sensitive".equals(reason.reason)) return true;
@@ -20985,6 +20999,11 @@ public class MessagesController extends BaseController implements NotificationCe
             if (done != null) {
                 done.run();
             }
+            return;
+        }
+        if (Kinwave.safe(Kinwave.ADULT)) {
+            if (canceled != null) canceled.run();
+            Kinwave.toastBlocked();
             return;
         }
         Context _context0 = fragment.getContext();
@@ -22069,6 +22088,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     /** The news_feed app config: the News main tab offered to this user (else Contacts, and the optional Calls tab, as before it). */
     public boolean newsFeedAllowed() {
+        if (Kinwave.safe(Kinwave.DISCOVERY)) return false;
         final String v = config.newsFeed.get();
         if (v == null) return false;
         switch (v) {
@@ -22145,6 +22165,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     private HashMap<Long, ChannelRecommendations> cachedChannelRecommendations;
     public ChannelRecommendations getCachedChannelRecommendations(long dialogId) {
+        if (Kinwave.safe(Kinwave.DISCOVERY)) return null;
         if (cachedChannelRecommendations == null) {
             return null;
         }
@@ -22152,6 +22173,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public ChannelRecommendations getChannelRecommendations(long dialogId) {
+        if (Kinwave.safe(Kinwave.DISCOVERY)) return null;
         if (cachedChannelRecommendations == null) {
             cachedChannelRecommendations = new HashMap<>();
         }
@@ -23066,6 +23088,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void setContentSettings(boolean showSensitiveContent) {
+        if (showSensitiveContent && Kinwave.safe(Kinwave.ADULT)) return;
         if (contentSettings != null) {
             if (!contentSettings.sensitive_can_change) {
                 return;
@@ -23090,6 +23113,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean showSensitiveContent() {
+        if (Kinwave.safe(Kinwave.ADULT)) return false;
         if (contentSettings != null && System.currentTimeMillis() - contentSettingsLoadedTime < 1000 * 60 * 60) {
             return contentSettings.sensitive_enabled;
         }

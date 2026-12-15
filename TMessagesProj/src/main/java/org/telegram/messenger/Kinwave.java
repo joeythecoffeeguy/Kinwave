@@ -2,12 +2,32 @@ package org.telegram.messenger;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.util.Base64;
+
+import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.LaunchActivity;
+
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.concurrent.ConcurrentHashMap;
+
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
 /** Kinwave: the app's own choices, kept on this phone only. */
 public class Kinwave {
 
+    /** Safe Mode parts. Each one works only while Safe Mode itself is on. */
+    public static final String ADULT = "safeAdult";
+    public static final String STRANGERS = "safeStrangers";
+    public static final String DISCOVERY = "safeDiscovery";
+    public static final String MONEY = "safeMoney";
+    public static final String SCREEN = "safeScreen";
+
     private static SharedPreferences prefs;
-    private static Boolean hideStories, hidePremium;
+    private static final ConcurrentHashMap<String, Boolean> cache = new ConcurrentHashMap<>();
 
     private static SharedPreferences prefs() {
         if (prefs == null) {
@@ -16,25 +36,164 @@ public class Kinwave {
         return prefs;
     }
 
+    private static boolean get(String key, boolean def) {
+        Boolean v = cache.get(key);
+        if (v == null) {
+            v = prefs().getBoolean(key, def);
+            cache.put(key, v);
+        }
+        return v;
+    }
+
+    private static void set(String key, boolean value) {
+        cache.put(key, value);
+        prefs().edit().putBoolean(key, value).apply();
+    }
+
     /** No story circles above the chats. On unless turned off in Kinwave Settings. */
     public static boolean hideStories() {
-        if (hideStories == null) hideStories = prefs().getBoolean("hideStories", true);
-        return hideStories;
+        return get("hideStories", true);
     }
 
     public static void setHideStories(boolean value) {
-        hideStories = value;
-        prefs().edit().putBoolean("hideStories", value).apply();
+        set("hideStories", value);
     }
 
     /** No Premium upgrade offers. On unless turned off in Kinwave Settings. */
     public static boolean hidePremium() {
-        if (hidePremium == null) hidePremium = prefs().getBoolean("hidePremium", true);
-        return hidePremium;
+        return get("hidePremium", true);
     }
 
     public static void setHidePremium(boolean value) {
-        hidePremium = value;
-        prefs().edit().putBoolean("hidePremium", value).apply();
+        set("hidePremium", value);
+    }
+
+    // ---- Safe Mode ----
+
+    public static boolean safeMode() {
+        return get("safeMode", true);
+    }
+
+    public static void setSafeMode(boolean value) {
+        set("safeMode", value);
+    }
+
+    /** The switch itself, whether or not Safe Mode is on. */
+    public static boolean part(String key) {
+        return get(key, !SCREEN.equals(key));
+    }
+
+    public static void setPart(String key, boolean value) {
+        set(key, value);
+    }
+
+    /** True when this part of Safe Mode is in force right now. */
+    public static boolean safe(String key) {
+        return safeMode() && part(key);
+    }
+
+    public static boolean isAdultReason(String reason) {
+        return "sensitive".equals(reason) || "porn".equals(reason);
+    }
+
+    public static String blockedText() {
+        return LocaleController.getString(R.string.KinwaveBlocked);
+    }
+
+    public static void toastBlocked() {
+        AndroidUtilities.runOnUIThread(() -> {
+            try {
+                BaseFragment fragment = LaunchActivity.getSafeLastFragment();
+                if (fragment != null) {
+                    BulletinFactory.of(fragment).createErrorBulletin(blockedText()).show();
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        });
+    }
+
+    /** Someone who is not in the contacts. Telegram's own service accounts are never strangers. */
+    public static boolean isStrangerUser(TLRPC.User user, boolean ifUnknown) {
+        if (user == null) return ifUnknown;
+        return !(user.contact || user.mutual_contact || user.self || user.support || user.verified || user.id == 777000);
+    }
+
+    /** An incoming message in a private chat from someone who is not a contact. */
+    public static boolean strangerMessage(MessageObject message) {
+        if (message == null || message.messageOwner == null || !safe(STRANGERS)) return false;
+        if (message.isOutOwner()) return false;
+        final long did = message.getDialogId();
+        if (!DialogObject.isUserDialog(did)) return false;
+        return isStrangerUser(MessagesController.getInstance(message.currentAccount).getUser(did), false);
+    }
+
+    /** A photo or video from a stranger: shown blurred until tapped. */
+    public static boolean strangerMedia(MessageObject message) {
+        if (message == null || message.messageOwner == null || message.messageOwner.media == null) return false;
+        if (!(message.isPhoto() || message.isVideo() || message.isGif())) return false;
+        return strangerMessage(message);
+    }
+
+    // ---- PIN ----
+
+    public static boolean hasPin() {
+        return prefs().getString("pinHash", null) != null;
+    }
+
+    private static String hash(String pin, byte[] salt) throws Exception {
+        PBEKeySpec spec = new PBEKeySpec(pin.toCharArray(), salt, 20000, 256);
+        byte[] out = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).getEncoded();
+        return Base64.encodeToString(out, Base64.NO_WRAP);
+    }
+
+    public static boolean setPin(String pin) {
+        try {
+            byte[] salt = new byte[16];
+            new SecureRandom().nextBytes(salt);
+            prefs().edit()
+                .putString("pinSalt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                .putString("pinHash", hash(pin, salt))
+                .putInt("pinFails", 0).putLong("pinLockUntil", 0)
+                .commit();
+            return true;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    public static void clearPin() {
+        prefs().edit().remove("pinSalt").remove("pinHash").remove("pinFails").remove("pinLockUntil").commit();
+    }
+
+    /** Seconds still to wait after too many wrong tries, or 0. */
+    public static int pinWaitSeconds() {
+        long left = prefs().getLong("pinLockUntil", 0) - System.currentTimeMillis();
+        if (left > 10 * 60 * 1000L) left = 10 * 60 * 1000L;
+        return left > 0 ? (int) Math.ceil(left / 1000.0) : 0;
+    }
+
+    public static boolean checkPin(String pin) {
+        if (pinWaitSeconds() > 0) return false;
+        try {
+            String saltStr = prefs().getString("pinSalt", null);
+            String want = prefs().getString("pinHash", null);
+            if (saltStr == null || want == null) return true;
+            String got = hash(pin, Base64.decode(saltStr, Base64.NO_WRAP));
+            if (MessageDigest.isEqual(got.getBytes(), want.getBytes())) {
+                prefs().edit().putInt("pinFails", 0).putLong("pinLockUntil", 0).apply();
+                return true;
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        int fails = prefs().getInt("pinFails", 0) + 1;
+        SharedPreferences.Editor editor = prefs().edit().putInt("pinFails", fails);
+        if (fails >= 5) {
+            editor.putLong("pinLockUntil", System.currentTimeMillis() + (fails >= 10 ? 10 * 60 * 1000L : 60 * 1000L));
+        }
+        editor.apply();
+        return false;
     }
 }
