@@ -77,7 +77,12 @@ public class KinwaveMiniPlayer extends FrameLayout implements NotificationCenter
 
         setOnClickListener(v -> {
             if (MediaController.getInstance().getPlayingMessageObject() != null && this.fragment.getParentActivity() != null) {
-                this.fragment.showDialog(new AudioPlayerAlert(this.fragment.getParentActivity(), null));
+                // Talks and podcasts open Kinwave's own player; Telegram's music keeps Telegram's player.
+                if (MediaController.getInstance().getPlayingMessageObject().kwTalkId != null) {
+                    this.fragment.showDialog(new KinwavePlayerSheet(this.fragment.getParentActivity()));
+                } else {
+                    this.fragment.showDialog(new AudioPlayerAlert(this.fragment.getParentActivity(), null));
+                }
             }
         });
         update();

@@ -347,6 +347,41 @@ public class KinwaveTalks {
         }
     }
 
+    public static Talk byAnyId(String id) {
+        return id == null ? null : lookup(id);
+    }
+
+    // ---- sleep timer ----
+
+    private static String lastPlayedId;
+    private static long sleepAt;
+    private static boolean sleepAtEnd;
+    private static final Runnable sleepNow = () -> {
+        sleepAt = 0;
+        final MediaController mc = MediaController.getInstance();
+        final MessageObject playing = mc.getPlayingMessageObject();
+        if (playing != null && !mc.isMessagePaused()) mc.pauseMessage(playing);
+    };
+
+    /** Stop playing after some minutes, or when the talk that is playing now ends. Zero and false turns it off. */
+    public static void setSleep(int minutes, boolean atEnd) {
+        AndroidUtilities.cancelRunOnUIThread(sleepNow);
+        sleepAt = 0;
+        sleepAtEnd = atEnd;
+        if (minutes > 0) {
+            sleepAt = android.os.SystemClock.elapsedRealtime() + minutes * 60000L;
+            AndroidUtilities.runOnUIThread(sleepNow, minutes * 60000L);
+        }
+    }
+
+    /** What the sleep timer button should say, or null when the timer is off. */
+    public static String sleepLabel() {
+        if (sleepAtEnd) return "end of talk";
+        if (sleepAt <= 0) return null;
+        final long left = sleepAt - android.os.SystemClock.elapsedRealtime();
+        return left <= 0 ? null : Math.max(1, Math.round(left / 60000f)) + " min";
+    }
+
     private static Talk lookup(String id) {
         Talk t = byId.get(id);
         if (t == null) t = known.get(id);
@@ -406,6 +441,12 @@ public class KinwaveTalks {
     /** Called by the player when a talk starts. */
     public static void onPlay(MessageObject messageObject) {
         if (messageObject == null || messageObject.kwTalkId == null) return;
+        if (sleepAtEnd && !messageObject.kwTalkId.equals(lastPlayedId) && lastPlayedId != null) {
+            // The talk the timer was set on has ended and the next one is starting: stop here.
+            sleepAtEnd = false;
+            AndroidUtilities.runOnUIThread(sleepNow, 400);
+        }
+        lastPlayedId = messageObject.kwTalkId;
         final ArrayList<String> list = idList("recent");
         list.remove(messageObject.kwTalkId);
         list.add(0, messageObject.kwTalkId);
