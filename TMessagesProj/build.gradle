@@ -165,6 +165,9 @@ android {
         // Kinwave: Telegram API keys come from local.properties or the environment, never from the repository.
         buildConfigField "int", "KW_API_ID", (getProps("telegram.apiId") ?: System.getenv("TELEGRAM_API_ID") ?: "0").toString()
         buildConfigField "String", "KW_API_HASH", "\"" + (getProps("telegram.apiHash") ?: System.getenv("TELEGRAM_API_HASH") ?: "") + "\""
+        // Kinwave Door: the shared secret stays in local.properties, never in the repository.
+        buildConfigField "String", "KW_DOOR_SECRET", "\"" + (getProps("door.kwSecret") ?: System.getenv("KW_DOOR_SECRET") ?: "") + "\""
+        buildConfigField "String", "KW_DOOR_HOST", "\"" + (getProps("door.host") ?: System.getenv("KW_DOOR_HOST") ?: "") + "\""
 
         externalNativeBuild {
             cmake {

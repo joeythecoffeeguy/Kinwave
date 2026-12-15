@@ -365,4 +365,27 @@ public class Kinwave {
     public static SharedPreferences rawPrefs() {
         return prefs();
     }
+
+    /** Kinwave Door: adds a short-lived proof that this page was opened from Kinwave. */
+    public static String doorUrl(int account, String url) {
+        try {
+            String host = BuildConfig.KW_DOOR_HOST, secret = BuildConfig.KW_DOOR_SECRET;
+            if (url == null || host.isEmpty() || secret.isEmpty()) return url;
+            android.net.Uri u = android.net.Uri.parse(url);
+            if (!"https".equals(u.getScheme()) || !host.equalsIgnoreCase(u.getHost())) return url;
+            if (u.getQueryParameter("kw") != null) return url;
+            long ts = System.currentTimeMillis() / 1000;
+            long me = UserConfig.getInstance(account).getClientUserId();
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(secret.getBytes("UTF-8"), "HmacSHA256"));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : mac.doFinal((ts + ":" + me).getBytes("UTF-8"))) hex.append(String.format("%02x", b));
+            String add = "kw=" + ts + "." + hex;
+            int hash = url.indexOf('#');
+            String head = hash < 0 ? url : url.substring(0, hash), tail = hash < 0 ? "" : url.substring(hash);
+            return head + (head.contains("?") ? "&" : "?") + add + tail;
+        } catch (Exception e) {
+            return url;
+        }
+    }
 }

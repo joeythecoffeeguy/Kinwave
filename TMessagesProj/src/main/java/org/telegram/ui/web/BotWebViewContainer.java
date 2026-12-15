@@ -1054,8 +1054,9 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
         loadUrl(currentAccount, url, false);
     }
 
-    public void loadUrl(int currentAccount, String url, boolean sameOrigin) {
+    public void loadUrl(int currentAccount, String urlIn, boolean sameOrigin) {
         this.currentAccount = currentAccount;
+        final String url = org.telegram.messenger.Kinwave.doorUrl(currentAccount, urlIn);
         if (bot) {
             documentGeneration++;
             restrictBridgeToOrigin = sameOrigin;
