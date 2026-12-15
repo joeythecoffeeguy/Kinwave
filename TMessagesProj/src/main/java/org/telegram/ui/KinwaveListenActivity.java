@@ -457,24 +457,31 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
         talkCells.clear();
         final ArrayList<KinwaveTalks.Talk> all = KinwaveTalks.all();
 
-        // Shortcuts
-        HorizontalScrollView shortcutsScroll = new HorizontalScrollView(context);
-        shortcutsScroll.setHorizontalScrollBarEnabled(false);
-        shortcutsScroll.setClipToPadding(false);
-        shortcutsScroll.setPadding(dp(16), 0, dp(8), 0);
-        LinearLayout shortcuts = new LinearLayout(context);
-        shortcuts.setOrientation(LinearLayout.HORIZONTAL);
-        shortcuts.addView(pill("Play something for me", () -> {
-            if (all.isEmpty()) return;
-            ArrayList<KinwaveTalks.Talk> mix = new ArrayList<>(all);
-            Collections.shuffle(mix);
-            KinwaveTalks.play(currentAccount, mix, mix.get(0));
-        }), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40, 0, 0, 8, 0));
-        shortcuts.addView(pill("All talks (" + all.size() + ")", () -> open("All talks", new ArrayList<>(all))), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40, 0, 0, 8, 0));
-        shortcuts.addView(pill("Favourites", () -> open("Favourite talks", KinwaveTalks.favourites())), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40, 0, 0, 8, 0));
-        shortcuts.addView(pill("Replay", () -> open("Recently played", KinwaveTalks.recent())), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40, 0, 0, 8, 0));
-        shortcutsScroll.addView(shortcuts);
-        talksBox.addView(shortcutsScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, 6, 0, 0));
+        // Shortcuts: two rows of two, so nothing runs off the edge of the screen
+        final String[] names = {"Play something for me", "All talks (" + all.size() + ")", "Favourites", "Replay"};
+        final Runnable[] actions = {
+            () -> {
+                if (all.isEmpty()) return;
+                ArrayList<KinwaveTalks.Talk> mix = new ArrayList<>(all);
+                Collections.shuffle(mix);
+                KinwaveTalks.play(currentAccount, mix, mix.get(0));
+            },
+            () -> open("All talks", new ArrayList<>(all)),
+            () -> open("Favourite talks", KinwaveTalks.favourites()),
+            () -> open("Recently played", KinwaveTalks.recent())
+        };
+        for (int r = 0; r < 2; r++) {
+            LinearLayout shortcuts = new LinearLayout(context);
+            shortcuts.setOrientation(LinearLayout.HORIZONTAL);
+            for (int c = 0; c < 2; c++) {
+                TextView p = pill(names[r * 2 + c], actions[r * 2 + c]);
+                p.setPadding(dp(6), 0, dp(6), 0);
+                p.setSingleLine(true);
+                p.setEllipsize(TextUtils.TruncateAt.END);
+                shortcuts.addView(p, LayoutHelper.createLinear(0, 40, 1f, 4, 0, 4, 0));
+            }
+            talksBox.addView(shortcuts, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 12, r == 0 ? 6 : 8, 12, 0));
+        }
 
         // Continue listening
         final ArrayList<KinwaveTalks.Talk> going = KinwaveTalks.continueListening();
