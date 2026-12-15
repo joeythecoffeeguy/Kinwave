@@ -73,6 +73,7 @@ public class KinwaveListenActivity extends BaseFragment implements MainTabsActiv
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
+        if (actionBar != null) actionBar.setAddToContainer(false); // this page draws its own title and buttons
         contentView = new FrameLayout(context);
         contentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
 
