@@ -6,6 +6,10 @@
     <string name="KinwaveQuieter">Quieter</string>
     <string name="KinwaveHideStories">Hide Stories</string>
     <string name="KinwaveHidePremium">Hide Premium offers</string>
+    <string name="KinwaveListen">Listen</string>
+    <string name="KinwaveListenVoice">Voice</string>
+    <string name="KinwaveListenRecordings">Recordings</string>
+    <string name="KinwaveListenSaved">Saved</string>
     <string name="KinwaveCircle">My Circle</string>
     <string name="KinwaveSponsor">My sponsor</string>
     <string name="KinwaveSponsorNone">Choose</string>
