@@ -37,6 +37,9 @@ public class KinwaveSettingsActivity extends UniversalFragment {
     private static final int ID_DISCOVERY = 13;
     private static final int ID_MONEY = 14;
     private static final int ID_SCREEN = 15;
+    private static final int ID_LINKS = 16;
+    private static final int ID_PREVIEW = 17;
+    private static final int ID_PRIVATE = 30;
     private static final int ID_PIN_SET = 20;
     private static final int ID_PIN_REMOVE = 21;
 
@@ -59,6 +62,8 @@ public class KinwaveSettingsActivity extends UniversalFragment {
             items.add(UItem.asCheck(ID_ADULT, getString(R.string.KinwaveSafeAdult)).setChecked(Kinwave.part(Kinwave.ADULT)));
             items.add(UItem.asCheck(ID_STRANGERS, getString(R.string.KinwaveSafeStrangers)).setChecked(Kinwave.part(Kinwave.STRANGERS)));
             items.add(UItem.asCheck(ID_DISCOVERY, getString(R.string.KinwaveSafeDiscovery)).setChecked(Kinwave.part(Kinwave.DISCOVERY)));
+            items.add(UItem.asCheck(ID_LINKS, getString(R.string.KinwaveSafeLinks)).setChecked(Kinwave.part(Kinwave.LINKS)));
+            items.add(UItem.asCheck(ID_PREVIEW, getString(R.string.KinwaveSafePreview)).setChecked(Kinwave.part(Kinwave.PREVIEW)));
             items.add(UItem.asCheck(ID_MONEY, getString(R.string.KinwaveSafeMoney)).setChecked(Kinwave.part(Kinwave.MONEY)));
             items.add(UItem.asCheck(ID_SCREEN, getString(R.string.KinwaveSafeScreen)).setChecked(Kinwave.part(Kinwave.SCREEN)));
             items.add(UItem.asShadow(getString(R.string.KinwaveSafePartsInfo)));
@@ -70,6 +75,10 @@ public class KinwaveSettingsActivity extends UniversalFragment {
             items.add(UItem.asButton(ID_PIN_REMOVE, getString(R.string.KinwavePinRemove)));
         }
         items.add(UItem.asShadow(getString(R.string.KinwavePinInfo)));
+
+        items.add(UItem.asHeader(getString(R.string.KinwavePrivate)));
+        items.add(UItem.asButton(ID_PRIVATE, getString(R.string.KinwavePrivateApply)));
+        items.add(UItem.asShadow(getString(R.string.KinwavePrivateInfo)));
 
         items.add(UItem.asHeader(getString(R.string.KinwaveQuieter)));
         items.add(UItem.asCheck(ID_HIDE_STORIES, getString(R.string.KinwaveHideStories)).setChecked(Kinwave.hideStories()));
@@ -126,6 +135,27 @@ public class KinwaveSettingsActivity extends UniversalFragment {
                 break;
             case ID_MONEY:
                 togglePart(Kinwave.MONEY);
+                break;
+            case ID_LINKS:
+                togglePart(Kinwave.LINKS);
+                break;
+            case ID_PREVIEW:
+                togglePart(Kinwave.PREVIEW);
+                break;
+            case ID_PRIVATE:
+                showDialog(new AlertDialog.Builder(getContext(), getResourceProvider())
+                    .setTitle(getString(R.string.KinwavePrivateApply))
+                    .setMessage(getString(R.string.KinwavePrivateConfirm))
+                    .setPositiveButton(getString(R.string.OK), (di, which) -> Kinwave.applyPrivateSettings(currentAccount, failed -> {
+                        if (getContext() == null) return;
+                        if (failed == 0) {
+                            BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, getString(R.string.KinwavePrivateDone)).show();
+                        } else {
+                            toast(R.string.KinwavePrivateFailed);
+                        }
+                    }))
+                    .setNegativeButton(getString(R.string.Cancel), null)
+                    .create());
                 break;
             case ID_SCREEN:
                 togglePart(Kinwave.SCREEN);

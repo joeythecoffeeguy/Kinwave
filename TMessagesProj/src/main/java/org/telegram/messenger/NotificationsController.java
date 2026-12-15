@@ -393,7 +393,7 @@ public class NotificationsController extends BaseController implements Notificat
                             channelId, "TON Connect", NotificationManager.IMPORTANCE_DEFAULT));
                 }
                 boolean hidePreview = AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter
-                        || !getAccountInstance().getNotificationsSettings().getBoolean("EnablePreviewAll", true);
+                        || !Kinwave.preview(getAccountInstance().getNotificationsSettings(), "EnablePreviewAll");
                 String message = TextUtils.isEmpty(dapp) || hidePreview
                         ? LocaleController.getString(R.string.NotificationWalletTonConnectRequest)
                         : LocaleController.formatString(R.string.NotificationWalletTonConnectRequestDapp, dapp);
@@ -1244,6 +1244,9 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                     continue;
                 }
+                if (Kinwave.strangerMessage(messageObject)) {
+                    continue;
+                }
                 if (isFcm && !messageObject.isOauthPush) {
                     getMessagesStorage().putPushMessage(messageObject);
                 }
@@ -1883,7 +1886,7 @@ public class NotificationsController extends BaseController implements Notificat
                 if (Build.VERSION.SDK_INT > Build.VERSION_CODES.O_MR1) {
                     userName[0] = messageObject.localName;
                 }
-                if (!dialogPreviewEnabled || !preferences.getBoolean("EnablePreviewAll", true)) {
+                if (!dialogPreviewEnabled || !Kinwave.preview(preferences, "EnablePreviewAll")) {
                     if (preview != null) {
                         preview[0] = false;
                     }
@@ -1895,7 +1898,7 @@ public class NotificationsController extends BaseController implements Notificat
                 } else if (Build.VERSION.SDK_INT > Build.VERSION_CODES.O_MR1) {
                     userName[0] = messageObject.localName;
                 }
-                if (!dialogPreviewEnabled || !messageObject.localChannel && !preferences.getBoolean("EnablePreviewGroup", true) || messageObject.localChannel && !preferences.getBoolean("EnablePreviewChannel", true)) {
+                if (!dialogPreviewEnabled || !messageObject.localChannel && !Kinwave.preview(preferences, "EnablePreviewGroup") || messageObject.localChannel && !Kinwave.preview(preferences, "EnablePreviewChannel")) {
                     if (preview != null) {
                         preview[0] = false;
                     }
@@ -1988,7 +1991,7 @@ public class NotificationsController extends BaseController implements Notificat
             if (messageObject.messageOwner != null && messageObject.messageOwner.rich_message != null) {
                 return messageObject.messageText.toString();
             }
-            if (dialogPreviewEnabled && (chat_id == 0 && fromId != 0 && preferences.getBoolean("EnablePreviewAll", true) || chat_id != 0 && (!isChannel && preferences.getBoolean("EnablePreviewGroup", true) || isChannel && preferences.getBoolean("EnablePreviewChannel", true)))) {
+            if (dialogPreviewEnabled && (chat_id == 0 && fromId != 0 && Kinwave.preview(preferences, "EnablePreviewAll") || chat_id != 0 && (!isChannel && Kinwave.preview(preferences, "EnablePreviewGroup") || isChannel && Kinwave.preview(preferences, "EnablePreviewChannel")))) {
                 if (messageObject.messageOwner instanceof TLRPC.TL_messageService) {
                     userName[0] = null;
                     if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGramTransfer) {
@@ -2583,14 +2586,14 @@ public class NotificationsController extends BaseController implements Notificat
         boolean dialogPreviewEnabled = preferences.getBoolean("content_preview_" + dialogId, true);
         if (messageObject.isFcmMessage()) {
             if (chatId == 0 && fromId != 0) {
-                if (!dialogPreviewEnabled || !preferences.getBoolean("EnablePreviewAll", true)) {
+                if (!dialogPreviewEnabled || !Kinwave.preview(preferences, "EnablePreviewAll")) {
                     if (preview != null) {
                         preview[0] = false;
                     }
                     return LocaleController.formatString(R.string.NotificationMessageNoText, messageObject.localName);
                 }
             } else if (chatId != 0) {
-                if (!dialogPreviewEnabled || !messageObject.localChannel && !preferences.getBoolean("EnablePreviewGroup", true) || messageObject.localChannel && !preferences.getBoolean("EnablePreviewChannel", true)) {
+                if (!dialogPreviewEnabled || !messageObject.localChannel && !Kinwave.preview(preferences, "EnablePreviewGroup") || messageObject.localChannel && !Kinwave.preview(preferences, "EnablePreviewChannel")) {
                     if (preview != null) {
                         preview[0] = false;
                     }
@@ -2661,7 +2664,7 @@ public class NotificationsController extends BaseController implements Notificat
             msg = LocaleController.getString(R.string.YouHaveNewMessage);
         } else {
             if (chatId == 0 && fromId != 0) {
-                if (dialogPreviewEnabled && preferences.getBoolean("EnablePreviewAll", true)) {
+                if (dialogPreviewEnabled && Kinwave.preview(preferences, "EnablePreviewAll")) {
                     if (messageObject.messageOwner instanceof TLRPC.TL_messageService) {
                         if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGramTransfer) {
                             msg = getGramTransferNotification(messageObject, name);
@@ -2825,7 +2828,7 @@ public class NotificationsController extends BaseController implements Notificat
                 }
             } else if (chatId != 0) {
                 boolean isChannel = ChatObject.isChannel(chat) && !chat.megagroup;
-                if (dialogPreviewEnabled && (!isChannel && preferences.getBoolean("EnablePreviewGroup", true) || isChannel && preferences.getBoolean("EnablePreviewChannel", true))) {
+                if (dialogPreviewEnabled && (!isChannel && Kinwave.preview(preferences, "EnablePreviewGroup") || isChannel && Kinwave.preview(preferences, "EnablePreviewChannel"))) {
                     if (messageObject.messageOwner instanceof TLRPC.TL_messageService) {
                         if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionChatAddUser) {
                             long singleUserId = messageObject.messageOwner.action.user_id;

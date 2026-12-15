@@ -4,7 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Base64;
 
+import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_account;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.LaunchActivity;
@@ -25,6 +27,8 @@ public class Kinwave {
     public static final String DISCOVERY = "safeDiscovery";
     public static final String MONEY = "safeMoney";
     public static final String SCREEN = "safeScreen";
+    public static final String LINKS = "safeLinks";
+    public static final String PREVIEW = "safePreview";
 
     private static SharedPreferences prefs;
     private static final ConcurrentHashMap<String, Boolean> cache = new ConcurrentHashMap<>();
@@ -119,13 +123,78 @@ public class Kinwave {
         return !(user.contact || user.mutual_contact || user.self || user.support || user.verified || user.id == 777000);
     }
 
+    /** A stranger you have not talked with: not a contact, and no message of yours that they have read. */
+    public static boolean isStranger(int account, TLRPC.User user, boolean ifUnknown) {
+        if (user == null) return ifUnknown;
+        if (!isStrangerUser(user, ifUnknown)) return false;
+        try {
+            Integer read = MessagesController.getInstance(account).dialogs_read_outbox_max.get(user.id);
+            if (read != null && read > 0) return false;
+        } catch (Exception ignore) {}
+        return true;
+    }
+
+    /** Safe Mode only opens groups, channels and bots the person already has. */
+    public static boolean blockedToOpen(int account, TLRPC.User user, TLRPC.Chat chat) {
+        if (!safe(LINKS)) return false;
+        if (chat != null) {
+            return ChatObject.isNotInChat(chat) && ChatObject.isPublic(chat);
+        }
+        if (user != null && user.bot && !user.verified && !user.support) {
+            try {
+                return MessagesController.getInstance(account).dialogs_dict.get(user.id) == null;
+            } catch (Exception ignore) {}
+        }
+        return false;
+    }
+
+    /** Message text in notifications: hidden while Safe Mode says so. */
+    public static boolean preview(SharedPreferences preferences, String key) {
+        return !safe(PREVIEW) && preferences.getBoolean(key, true);
+    }
+
+    /** Sets Telegram's own privacy rules to the private choices. Calls back with how many did not go through. */
+    public static void applyPrivateSettings(int account, Utilities.Callback<Integer> done) {
+        final TLRPC.InputPrivacyKey[] keys = {
+            new TLRPC.TL_inputPrivacyKeyPhoneNumber(), new TLRPC.TL_inputPrivacyKeyPhoneP2P(),
+            new TLRPC.TL_inputPrivacyKeyAddedByPhone(), new TLRPC.TL_inputPrivacyKeyStatusTimestamp(),
+            new TLRPC.TL_inputPrivacyKeyProfilePhoto(), new TLRPC.TL_inputPrivacyKeyAbout(),
+            new TLRPC.TL_inputPrivacyKeyBirthday(), new TLRPC.TL_inputPrivacyKeyForwards(),
+            new TLRPC.TL_inputPrivacyKeyPhoneCall(), new TLRPC.TL_inputPrivacyKeyChatInvite()
+        };
+        final int[] left = {keys.length};
+        final int[] failed = {0};
+        for (int i = 0; i < keys.length; i++) {
+            TL_account.setPrivacy req = new TL_account.setPrivacy();
+            req.key = keys[i];
+            req.rules.add(i < 2 ? new TLRPC.TL_inputPrivacyValueDisallowAll() : new TLRPC.TL_inputPrivacyValueAllowContacts());
+            ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                if (error != null) failed[0]++;
+                if (--left[0] == 0) {
+                    ContactsController.getInstance(account).loadPrivacySettings(true);
+                    if (done != null) done.run(failed[0]);
+                }
+            }), ConnectionsManager.RequestFlagFailOnServerErrors);
+        }
+        // New chats from people who are not contacts go to the Archive, muted, where Telegram allows it.
+        ConnectionsManager.getInstance(account).sendRequest(new TL_account.getGlobalPrivacySettings(), (response, error) -> {
+            if (response instanceof TLRPC.GlobalPrivacySettings) {
+                TLRPC.GlobalPrivacySettings settings = (TLRPC.GlobalPrivacySettings) response;
+                settings.archive_and_mute_new_noncontact_peers = true;
+                TL_account.setGlobalPrivacySettings set = new TL_account.setGlobalPrivacySettings();
+                set.settings = settings;
+                ConnectionsManager.getInstance(account).sendRequest(set, (r, e) -> AndroidUtilities.runOnUIThread(() -> ContactsController.getInstance(account).loadGlobalPrivacySetting()));
+            }
+        });
+    }
+
     /** An incoming message in a private chat from someone who is not a contact. */
     public static boolean strangerMessage(MessageObject message) {
         if (message == null || message.messageOwner == null || !safe(STRANGERS)) return false;
         if (message.isOutOwner()) return false;
         final long did = message.getDialogId();
         if (!DialogObject.isUserDialog(did)) return false;
-        return isStrangerUser(MessagesController.getInstance(message.currentAccount).getUser(did), false);
+        return isStranger(message.currentAccount, MessagesController.getInstance(message.currentAccount).getUser(did), false);
     }
 
     /** A photo or video from a stranger: shown blurred until tapped. */

@@ -18704,7 +18704,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                 continue;
                             }
                             final long kwCaller = call.participant_id == getUserConfig().getClientUserId() ? call.admin_id : call.participant_id;
-                            if (Kinwave.safe(Kinwave.STRANGERS) && Kinwave.isStrangerUser(getUser(kwCaller), true)) {
+                            if (Kinwave.safe(Kinwave.STRANGERS) && Kinwave.isStranger(currentAccount, getUser(kwCaller), true)) {
                                 final TL_phone.discardCall kwReq = new TL_phone.discardCall();
                                 kwReq.peer = new TLRPC.TL_inputPhoneCall();
                                 kwReq.peer.access_hash = call.access_hash;
@@ -21152,6 +21152,10 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         if (reason != null) {
             showCantOpenAlert(fragment, reason);
+            return false;
+        }
+        if (Kinwave.blockedToOpen(currentAccount, user, chat)) {
+            showCantOpenAlert(fragment, getString(R.string.KinwaveBlockedChat));
             return false;
         }
         if (messageId != 0 && originalMessage != null && chat != null && chat.access_hash == 0) {
