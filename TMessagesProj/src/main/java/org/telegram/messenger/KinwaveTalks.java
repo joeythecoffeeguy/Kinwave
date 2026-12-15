@@ -358,6 +358,8 @@ public class KinwaveTalks {
     private static boolean sleepAtEnd;
     private static final Runnable sleepNow = () -> {
         sleepAt = 0;
+        sleepAtEnd = false;
+        prefs().edit().putLong("sleepWall", 0).putBoolean("sleepEnd", false).apply();
         final MediaController mc = MediaController.getInstance();
         final MessageObject playing = mc.getPlayingMessageObject();
         if (playing != null && !mc.isMessagePaused()) mc.pauseMessage(playing);
@@ -368,14 +370,37 @@ public class KinwaveTalks {
         AndroidUtilities.cancelRunOnUIThread(sleepNow);
         sleepAt = 0;
         sleepAtEnd = atEnd;
+        long wall = 0;
         if (minutes > 0) {
             sleepAt = android.os.SystemClock.elapsedRealtime() + minutes * 60000L;
+            wall = System.currentTimeMillis() + minutes * 60000L;
             AndroidUtilities.runOnUIThread(sleepNow, minutes * 60000L);
+        }
+        // Kept on the phone too, so the timer still counts if the app is closed and opened again.
+        prefs().edit().putLong("sleepWall", wall).putBoolean("sleepEnd", atEnd).apply();
+    }
+
+    private static boolean sleepRestored;
+
+    /** Picks the timer up again after the app was closed. Called when something starts playing or the player opens. */
+    public static void restoreSleep() {
+        if (sleepRestored) return;
+        sleepRestored = true;
+        final long wall = prefs().getLong("sleepWall", 0);
+        final long left = wall - System.currentTimeMillis();
+        sleepAtEnd = prefs().getBoolean("sleepEnd", false);
+        if (wall > 0 && left > 0 && left < 3 * 3600000L) {
+            sleepAt = android.os.SystemClock.elapsedRealtime() + left;
+            AndroidUtilities.runOnUIThread(sleepNow, left);
+        } else if (wall > 0) {
+            // The time ran out while the app was closed: it stays off, and nothing starts by itself.
+            prefs().edit().putLong("sleepWall", 0).apply();
         }
     }
 
     /** What the sleep timer button should say, or null when the timer is off. */
     public static String sleepLabel() {
+        restoreSleep();
         if (sleepAtEnd) return "end of talk";
         if (sleepAt <= 0) return null;
         final long left = sleepAt - android.os.SystemClock.elapsedRealtime();
@@ -441,6 +466,7 @@ public class KinwaveTalks {
     /** Called by the player when a talk starts. */
     public static void onPlay(MessageObject messageObject) {
         if (messageObject == null || messageObject.kwTalkId == null) return;
+        restoreSleep();
         if (sleepAtEnd && !messageObject.kwTalkId.equals(lastPlayedId) && lastPlayedId != null) {
             // The talk the timer was set on has ended and the next one is starting: stop here.
             sleepAtEnd = false;

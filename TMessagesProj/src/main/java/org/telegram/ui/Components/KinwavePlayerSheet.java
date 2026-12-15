@@ -35,12 +35,12 @@ public class KinwavePlayerSheet extends BottomSheet {
     private static final float[] SPEEDS = {1f, 1.25f, 1.5f, 2f, 0.75f};
 
     private final BackupImageView art;
-    private final TextView from, title, subtitle, elapsed, remaining, speedPill, sleepPill;
+    private final TextView from, title, subtitle, elapsed, remaining, speedPill, sleepPill, morePill;
     private final ImageView heart, playIcon;
     private final PlayPauseDrawable playDrawable;
     private final SeekBarView seek;
     private boolean dragging;
-    private String shownId;
+    private String shownId, shownKey;
     private final int accent, black, gray;
 
     private final Runnable tick = new Runnable() {
@@ -179,6 +179,18 @@ public class KinwavePlayerSheet extends BottomSheet {
         pills.addView(nextPill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40, 4, 0, 4, 0));
         box.addView(pills, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, 18, 0, 0));
 
+        // A file from a Telegram chat can also be forwarded or added to a profile: that lives in Telegram's own player.
+        morePill = pill(context, soft);
+        morePill.setText("More: forward, add to profile");
+        morePill.setOnClickListener(v -> {
+            dismiss();
+            new AudioPlayerAlert(context, null).show();
+        });
+        final LinearLayout.LayoutParams moreLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40));
+        moreLp.gravity = Gravity.CENTER_HORIZONTAL;
+        moreLp.topMargin = dp(10);
+        box.addView(morePill, moreLp);
+
         final FrameLayout frame = new FrameLayout(context);
         frame.addView(box, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
         frame.setLayoutParams(new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, height));
@@ -273,20 +285,26 @@ public class KinwavePlayerSheet extends BottomSheet {
     private void update() {
         final MediaController mc = MediaController.getInstance();
         final MessageObject playing = mc.getPlayingMessageObject();
-        if (playing == null || playing.kwTalkId == null) {
+        if (playing == null || !playing.isMusic()) {
             if (isShowing()) dismiss();
             return;
         }
-        if (!playing.kwTalkId.equals(shownId)) {
+        final boolean ours = playing.kwTalkId != null;
+        final String key = ours ? playing.kwTalkId : "tg" + playing.getDialogId() + "_" + playing.getId();
+        if (!key.equals(shownKey)) {
+            shownKey = key;
             shownId = playing.kwTalkId;
+            heart.setVisibility(ours ? View.VISIBLE : View.INVISIBLE);
+            morePill.setVisibility(ours ? View.GONE : View.VISIBLE);
             title.setText(playing.getMusicTitle());
             final String author = playing.getMusicAuthor();
             from.setText(TextUtils.isEmpty(author) ? "Kinwave" : author);
             final KinwaveTalks.Talk talk = KinwaveTalks.byAnyId(shownId);
             subtitle.setText(talk != null ? KinwaveTalks.subtitle(talk) : author);
             final android.graphics.drawable.Drawable holder = Theme.createRoundRectDrawable(dp(22), Theme.multAlpha(gray, 0.18f));
-            if (playing.kwArtUrl != null) {
-                art.setImage(playing.kwArtUrl, null, holder);
+            final String artUrl = ours ? playing.kwArtUrl : playing.getArtworkUrl(false);
+            if (artUrl != null) {
+                art.setImage(artUrl, null, holder);
             } else {
                 art.setImageDrawable(holder);
             }
